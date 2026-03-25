@@ -1,0 +1,128 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: "Segoe UI", Tahoma, sans-serif;
+  background-color: #000;
+  color: #fff;
+}
+
+/* Center container */
+.login-container {
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+/* Card */
+.login-card {
+  background-color: #1f1f1f;
+  width: 380px;
+  padding: 40px 35px;
+  border-radius: 16px;
+  box-shadow: 0 20px 40px rgba(0,0,0,0.6);
+}
+
+/* Headings */
+.login-card h2 {
+  text-align: center;
+  margin-bottom: 8px;
+}
+
+.login-card p {
+  text-align: center;
+  color: #bdbdbd;
+  margin-bottom: 28px;
+}
+
+/* Inputs */
+.input-group {
+  margin-bottom: 20px;
+}
+
+.input-group label {
+  display: block;
+  font-size: 14px;
+  margin-bottom: 6px;
+  color: #d1d5db;
+}
+
+.input-group input {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: none;
+  outline: none;
+  background-color: #2b2b2b;
+  color: #fff;
+}
+
+.input-group input::placeholder {
+  color: #9ca3af;
+}
+
+/* Button */
+.login-btn {
+  width: 100%;
+  padding: 14px;
+  margin-top: 10px;
+  background-color: #fbbf24;
+  border: none;
+  border-radius: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  color: #000;
+}
+
+.login-btn:hover {
+  background-color: #facc15;
+}
+
+/* Links */
+.extra-links {
+  margin-top: 22px;
+  text-align: center;
+  font-size: 14px;
+}
+
+.extra-links span {
+  color: #bdbdbd;
+}
+
+.extra-links a {
+  color: #fbbf24;
+  margin-left: 6px;
+  text-decoration: none;
+}
+
+.extra-links a:hover {
+  text-decoration: underline;
+}
+
+
+
+/* =========================
+   BACK ARROW
+========================= */
+
+.back-arrow {
+  position: absolute;
+  top: 24px;
+  left: 24px;
+  font-size: 22px;
+  color: #fbbf24;
+  text-decoration: none;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.back-arrow:hover {
+  transform: translateX(-4px); /* slight left move */
+  opacity: 0.8;
+}

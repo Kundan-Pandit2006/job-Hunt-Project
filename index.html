@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>JobHunt | Find Jobs</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+    <!-- ===== NAVBAR ===== -->
+    <header class="navbar">
+        <div class="logo">🏹 JobHunt</div>
+
+        <nav class="nav-links">
+            <a href="#">Find Jobs</a>
+            <a href="#">Post Job</a>
+            <a href="#">Posted Jobs</a>
+            <a href="#">Job History</a>
+        </nav>
+
+        <div class="login-btn" id="loginBtn"><a class="login-btn" id="loginBtn" href="./login.html">Login</a></div>
+
+    </header>
+
+    <!-- ===== HERO SECTION ===== -->
+    <section class="hero">
+        <div class="hero-left">
+            <h1>
+                Find your <span>dream job</span><br>
+                with us
+            </h1>
+
+            <p>
+                Good life begins with a good company.
+                Start exploring thousands of jobs in one place.
+            </p>
+
+            <div class="search-box">
+                <input type="text" placeholder="Job Title">
+                <input type="text" placeholder="Job Type">
+                <button>🔍</button>
+            </div>
+        </div>
+
+        <div class="hero-right">
+            <div class="hero-image-wrapper">
+                <img src="Images/indexPage.png" alt="Dream job illustration">
+            </div>
+        </div>
+    </section>
+
+    <!-- ===== TRUSTED COMPANIES ===== -->
+    <section class="trusted-companies">
+        <h2>Trusted By <span>100+</span> Companies</h2>
+        <div class="logo-slider">
+            <div class="logo-track">
+                <!-- ORIGINAL SET -->
+                <img src="logos/Meta.png" alt="Meta">
+                <img src="logos/Microsoft.png" alt="Microsoft">
+                <img src="logos/Pinterest.png" alt="Pinterest">
+                <img src="logos/Figma.png" alt="Figma">
+                <img src="logos/Spotify.png" alt="Spotify">
+                <img src="logos/Oracle.png" alt="Oracle">
+                <img src="logos/Walmart.png" alt="Walmart">
+                <img src="logos/Google.png" alt="Google">
+                <img src="logos/Amazon.png" alt="Amazon">
+                <img src="logos/Netflix.png" alt="Netflix">
+
+                <!-- DUPLICATE SET (FOR LOOP) -->
+                <img src="logos/meta.png" alt="Meta">
+                <img src="logos/microsoft.png" alt="Microsoft">
+                <img src="logos/pinterest.png" alt="Pinterest">
+                <img src="logos/Figma.png" alt="Figma">
+                <img src="logos/spotify.png" alt="Spotify">
+                <img src="logos/oracle.png" alt="Oracle">
+                <img src="logos/walmart.png" alt="Walmart">
+                <img src="logos/Amazon.png" alt="Amazon">
+                <img src="logos/Netflix.png" alt="Netflix">
+
+            </div>
+        </div>
+    </section>
+
+    <!-- ===== JOB CATEGORIES (SLIDER) ===== -->
+    <section class="categories">
+        <h2>Browse Job Categories</h2>
+        <p class="sub-text">Explore opportunities by category</p>
+
+        <div class="category-wrapper">
+            <button class="arrow left" onclick="slideCategoryLeft()">&#10094;</button>
+
+            <div class="category-container" id="categoryContainer">
+                <div class="category-card">
+                    <h3>💻 Software Developer</h3>
+                    <p>Designs, builds, and maintains scalable software applications while solving real-world problems
+                        using programming and system design skills.</p>
+                    <h3>4.5k+ Jobs Posted</h3>
+                </div>
+
+                <div class="category-card">
+                    <h3>🎨 Frontend Developer</h3>
+                    <p>Creates responsive and interactive user interfaces using modern web technologies to deliver
+                        smooth and engaging user experiences.</p>
+                    <h3>2k+ Jobs Posted</h3>
+                </div>
+
+                <div class="category-card">
+                    <h3>⚙️ Backend Developer</h3>
+                    <p>Develops server-side logic, APIs, and databases to ensure secure, efficient, and scalable
+                        application performance.</p>
+                    <h3>1k+ Jobs Posted</h3>
+                </div>
+
+                <div class="category-card">
+                    <h3>📊 Data Science</h3>
+                    <p>Analyzes large datasets using statistics and machine learning to extract insights and support
+                        data-driven decision making.</p>
+                    <h3>3k+ Jobs Posted</h3>
+                </div>
+
+                <div class="category-card">
+                    <h3>☁️ Cloud & DevOps</h3>
+                    <p>Manages cloud infrastructure, automates deployments, and ensures system reliability using DevOps
+                        tools and cloud platforms.</p>
+                    <h3>1.2k+ Jobs Posted</h3>
+                </div>
+
+                <div class="category-card">
+                    <h3>🧩 UI / UX Designer</h3>
+                    <p>Designs intuitive and visually appealing user experiences by focusing on usability,
+                        accessibility, and user-centered design principles.</p>
+                    <h3>500+ Jobs Posted</h3>
+                </div>
+
+            </div>
+
+            <button class="arrow right" onclick="slideCategoryRight()">&#10095;</button>
+        </div>
+    </section>
+
+    <!-- ===== TESTIMONIALS (SLIDER) ===== -->
+    <section class="testimonials">
+        <h2>What Job Seekers Say</h2>
+        <p class="sub-text">Trusted by thousands of professionals</p>
+
+        <div class="testimonial-wrapper">
+            <button class="arrow left" onclick="slideLeft()">&#10094;</button>
+
+            <div class="testimonial-container" id="testimonialContainer">
+                <div class="testimonial-card">
+                    <p>“This job portal made job search easy and quick. Recommended to all job seekers!”</p>
+                    <div class="stars">⭐⭐⭐⭐⭐</div>
+                    <h4>Nandini</h4>
+                    <span>Software Engineer</span>
+                </div>
+
+                <div class="testimonial-card">
+                    <p>“I secured a job offer within days of applying. Exceptional user experience and support.”</p>
+                    <div class="stars">⭐⭐⭐⭐</div>
+                    <h4>shivam Verma</h4>
+                    <span>Frontend Developer</span>
+                </div>
+
+                <div class="testimonial-card">
+                    <p>“Highly efficient job portal with excellent resources. Helped me land a great position.”</p>
+                    <div class="stars">⭐⭐⭐</div>
+                    <h4>Aditya Kumar</h4>
+                    <span>Backend Developer</span>
+                </div>
+
+                <div class="testimonial-card">
+                    <p>“Found my dream job within a week! The application process was smooth.”</p>
+                    <div class="stars">⭐⭐⭐⭐</div>
+                    <h4>Saumya Anshul</h4>
+                    <span>Data Analyst</span>
+                </div>
+            </div>
+
+            <button class="arrow right" onclick="slideRight()">&#10095;</button>
+        </div>
+    </section>
+
+    <!-- ===== NEWSLETTER ===== -->
+    <section class="newsletter">
+        <h2>Stay Updated</h2>
+        <p>Get the latest job updates directly in your inbox</p>
+
+        <div class="newsletter-box">
+            <input type="email" placeholder="Enter your email">
+            <button>Subscribe</button>
+        </div>
+    </section>
+
+    <!-- ===== FOOTER ===== -->
+    <footer class="footer">
+        <div class="footer-grid">
+            <div class="footer-col">
+                <h3 class="footer-logo">🏹 JobHunt</h3>
+                <p>Job portal with user profiles, skill updates, certifications,
+                    work experience and admin job postings. Helping you find the right job faster.</p>
+            </div>
+
+            <div class="footer-col">
+                <h4>Product</h4>
+                <a href="#">Find Jobs</a>
+                <a href="#">Categories</a>
+            </div>
+
+            <div class="footer-col">
+                <h4>Company</h4>
+                <a href="#">About</a>
+                <a href="#">Contact</a>
+                <a href="#">Privacy Policy</a>
+                <a href="#">Terms & Conditions</a>
+            </div>
+
+            <div class="footer-col">
+                <h4>Support</h4>
+                <a href="#">Help Center</a>
+                <a href="#">FAQs</a>
+                <a href="#">Feedback</a>
+            </div>
+        </div>
+
+        <div class="footer-bottom">
+            Designed and Developed by
+            <span class="footer-name">Kundan Pandit</span>
+        </div>
+    </footer>
+
+    <script src="script.js"></script>
+</body>
+
+</html>
