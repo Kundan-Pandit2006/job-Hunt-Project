@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Applicant Dashboard - JobHunt</title>
+    <link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+    <header class="navbar">
+        <div class="logo">JobHunt</div>
+        <nav class="nav-links">
+            <a href="index.html">Home</a>
+            <a href="#open-jobs">Open Jobs</a>
+            <a href="#applications">Applications</a>
+            <a href="#profile">Profile</a>
+        </nav>
+        <div class="profile">
+            <button class="profile-trigger" id="profileBtn" type="button">AP</button>
+            <div class="profile-menu" id="profileMenu">
+                <p><b id="menuName"></b></p>
+                <p id="menuRole"></p>
+                <hr>
+                <button id="logoutBtn">Logout</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="dashboard">
+        <aside class="sidebar">
+            <h2>Applicant</h2>
+            <ul>
+                <li><a href="#overview" class="active">Overview</a></li>
+                <li><a href="#open-jobs">Open Jobs</a></li>
+                <li><a href="#applications">Application Status</a></li>
+                <li><a href="#profile">Profile</a></li>
+            </ul>
+        </aside>
+
+        <section class="content">
+            <div id="overview" class="section active">
+                <div class="section-header">
+                    <div>
+                        <p class="eyebrow">Dashboard</p>
+                        <h1 id="overviewHeading">Welcome</h1>
+                    </div>
+                </div>
+                <div class="stats" id="overviewStats"></div>
+                <div class="panel">
+                    <h3>Recent activity</h3>
+                    <div id="recentApplications" class="stack-list empty-state">No applications yet.</div>
+                </div>
+            </div>
+
+            <div id="open-jobs" class="section">
+                <div class="section-header">
+                    <div>
+                        <p class="eyebrow">Discover</p>
+                        <h1>Jobs from employers</h1>
+                        <p>Apply directly here and track every status update from employers.</p>
+                    </div>
+                    <div class="stat-card">
+                        <h3>Open roles</h3>
+                        <p id="openJobsCount">0</p>
+                    </div>
+                </div>
+                <div class="card-grid" id="openJobsList"></div>
+            </div>
+
+            <div id="applications" class="section">
+                <div class="section-header">
+                    <div>
+                        <p class="eyebrow">Tracking</p>
+                        <h1>Your applications</h1>
+                    </div>
+                </div>
+                <div class="table-shell">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Role</th>
+                                <th>Company</th>
+                                <th>Applied On</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="applicationsTable"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div id="profile" class="section">
+                <div class="section-header">
+                    <div>
+                        <p class="eyebrow">Profile</p>
+                        <h1>View and edit your profile</h1>
+                    </div>
+                </div>
+                <form class="profile-form" id="profileForm">
+                    <label for="name">Name:</label>
+                    <input type="text" id="name" required>
+
+                    <label for="email">Email:</label>
+                    <input type="email" id="email" required>
+
+                    <label for="title">Current role:</label>
+                    <input type="text" id="title" placeholder="Frontend Developer">
+
+                    <label for="location">Location:</label>
+                    <input type="text" id="location" placeholder="Pune">
+
+                    <label for="phone">Phone:</label>
+                    <input type="text" id="phone" placeholder="+91">
+
+                    <label for="experience">Experience:</label>
+                    <input type="text" id="experience" placeholder="2 years">
+
+                    <label for="skills">Skills:</label>
+                    <textarea id="skills" placeholder="HTML, CSS, JavaScript, React"></textarea>
+
+                    <label for="bio">About:</label>
+                    <textarea id="bio" placeholder="Tell employers about your background"></textarea>
+
+                    <button type="submit">Update Profile</button>
+                </form>
+            </div>
+        </section>
+    </main>
+
+    <script src="app-data.js"></script>
+    <script src="Applicant-dashboard.js"></script>
+</body>
+</html>

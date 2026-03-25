@@ -1,47 +1,54 @@
-/* =========================
-   ROLE SELECTION
-========================= */
-const roles = document.querySelectorAll(".role");
+const activeUser = JobPortalStore.getCurrentUser();
+if (activeUser) {
+  window.location.href = JobPortalStore.getDashboardPath(activeUser);
+}
 
-roles.forEach(role => {
+const roles = document.querySelectorAll(".role");
+const password = document.getElementById("password");
+const confirmPassword = document.getElementById("confirmPassword");
+const errorText = document.querySelector(".error-text");
+
+roles.forEach((role) => {
   role.addEventListener("click", () => {
-    roles.forEach(r => r.classList.remove("active"));
+    roles.forEach((item) => item.classList.remove("active"));
     role.classList.add("active");
     role.querySelector("input").checked = true;
   });
 });
 
-
-/* =========================
-   CONFIRM PASSWORD
-========================= */
-const confirmPassword = document.getElementById("confirmPassword");
-const errorText = document.querySelector(".error-text");
-
-confirmPassword.addEventListener("input", () => {
-  if (confirmPassword.value !== password.value) {
+function validatePasswords() {
+  if (confirmPassword.value && confirmPassword.value !== password.value) {
     errorText.textContent = "Passwords do not match";
-  } else {
-    errorText.textContent = "";
+    return false;
   }
-});
 
-/* =========================
-   FORM SUBMIT
-========================= */
-document.getElementById("registerForm").addEventListener("submit", e => {
-  if (password.value !== confirmPassword.value) {
-    e.preventDefault();
-    alert("Please fix errors before submitting");
+  errorText.textContent = "";
+  return true;
+}
+
+password.addEventListener("input", validatePasswords);
+confirmPassword.addEventListener("input", validatePasswords);
+
+document.getElementById("registerForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+
+  if (!validatePasswords()) {
+    alert("Please fix the password mismatch.");
     return;
   }
 
-  localStorage.setItem("isLoggedIn", "true");
+  const result = JobPortalStore.registerUser({
+    name: document.getElementById("name").value,
+    email: document.getElementById("email").value,
+    password: password.value,
+    role: document.querySelector('input[name="role"]:checked').value
+  });
+
+  if (!result.ok) {
+    alert(result.message);
+    return;
+  }
+
+  window.location.href = JobPortalStore.getDashboardPath(result.user);
 });
-
-
-const role = document.querySelector('input[name="role"]:checked').value;
-
-localStorage.setItem("isLoggedIn", "true");
-localStorage.setItem("userRole", role);
 

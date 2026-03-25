@@ -1,0 +1,21 @@
+{
+  "name": "job-portal",
+  "version": "1.0.0",
+  "description": "jobhunt is a full stack project , includes features like job search, etc.",
+  "main": "Applicant-dashboard.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Kundan-Pandit2006/joB-HUnt-intern-project.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/Kundan-Pandit2006/joB-HUnt-intern-project/issues"
+  },
+  "homepage": "https://github.com/Kundan-Pandit2006/joB-HUnt-intern-project#readme"
+}
