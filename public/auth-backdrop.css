@@ -1,0 +1,467 @@
+/* =========================================================
+   Animated ambient backdrop for Login & Register pages
+   Dark, monochrome base with subtle warm gold motion.
+   ========================================================= */
+
+body {
+  position: relative;
+  isolation: isolate;
+  overflow-x: hidden;
+}
+
+.login-container,
+.register-container {
+  position: relative;
+  z-index: 1;
+}
+
+.back-arrow {
+  z-index: 3;
+}
+
+/* Keep the existing card layout, add a subtle glass edge */
+.login-card,
+.register-card {
+  position: relative;
+  z-index: 1;
+  background: linear-gradient(
+    155deg,
+    rgba(31, 31, 34, 0.94),
+    rgba(17, 17, 20, 0.97)
+  );
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow:
+    0 30px 80px rgba(0, 0, 0, 0.72),
+    0 0 0 1px rgba(251, 191, 36, 0.04),
+    0 0 90px rgba(251, 191, 36, 0.045);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  animation: auth-card-in 0.55s cubic-bezier(0.22, 0.75, 0.25, 1) both;
+}
+
+.login-card::before,
+.register-card::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 18%;
+  right: 18%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(251, 191, 36, 0.68),
+    transparent
+  );
+  pointer-events: none;
+}
+
+/* ---------- Backdrop layers ---------- */
+.auth-backdrop {
+  --auth-orbit-lg: clamp(560px, 62vw, 840px);
+  --auth-orbit-sm: clamp(380px, 42vw, 580px);
+
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      900px 560px at 50% 42%,
+      rgba(255, 255, 255, 0.045),
+      transparent 65%
+    ),
+    radial-gradient(
+      620px 520px at 50% 100%,
+      rgba(251, 191, 36, 0.035),
+      transparent 70%
+    ),
+    #070709;
+}
+
+/* Slowly panning grid */
+.auth-grid {
+  position: absolute;
+  inset: -64px;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 64px 64px;
+  -webkit-mask-image: radial-gradient(
+    ellipse 74% 72% at 50% 48%,
+    #000 12%,
+    transparent 78%
+  );
+  mask-image: radial-gradient(
+    ellipse 74% 72% at 50% 48%,
+    #000 12%,
+    transparent 78%
+  );
+  opacity: 0.7;
+  animation: auth-grid-pan 24s linear infinite;
+}
+
+/* Soft drifting light pools */
+.auth-glow {
+  position: absolute;
+  border-radius: 50%;
+  will-change: transform, opacity;
+}
+
+.auth-glow-warm {
+  top: -22%;
+  left: -12%;
+  width: var(--auth-orbit-lg);
+  height: var(--auth-orbit-lg);
+  background: radial-gradient(
+    circle,
+    rgba(251, 191, 36, 0.16) 0%,
+    rgba(251, 191, 36, 0.055) 42%,
+    transparent 70%
+  );
+  animation: auth-glow-warm 20s ease-in-out infinite alternate;
+}
+
+.auth-glow-cool {
+  right: -16%;
+  bottom: -24%;
+  width: var(--auth-orbit-lg);
+  height: var(--auth-orbit-lg);
+  background: radial-gradient(
+    circle,
+    rgba(180, 190, 205, 0.13) 0%,
+    rgba(180, 190, 205, 0.045) 42%,
+    transparent 70%
+  );
+  animation: auth-glow-cool 24s ease-in-out infinite alternate;
+}
+
+/* Low-opacity light sweep */
+.auth-scan {
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: -30%;
+  width: 28%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(251, 191, 36, 0.055),
+    rgba(255, 255, 255, 0.035),
+    transparent
+  );
+  filter: blur(6px);
+  opacity: 0;
+  transform: skewX(-16deg);
+  animation: auth-scan 16s ease-in-out infinite;
+}
+
+/* Dark edge vignette */
+.auth-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 85% 80% at 50% 48%,
+    transparent 45%,
+    rgba(0, 0, 0, 0.55) 100%
+  );
+}
+
+/* Slow orbit rings around the auth card */
+.auth-orbit {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.auth-orbit-outer {
+  width: var(--auth-orbit-lg);
+  height: var(--auth-orbit-lg);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-top-color: rgba(251, 191, 36, 0.28);
+  border-right-color: rgba(251, 191, 36, 0.1);
+  box-shadow: 0 0 80px rgba(251, 191, 36, 0.025);
+  animation: auth-orbit-clockwise 38s linear infinite;
+}
+
+.auth-orbit-outer::before {
+  content: "";
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border-radius: 50%;
+  background: #fbbf24;
+  box-shadow: 0 0 16px rgba(251, 191, 36, 0.65);
+  opacity: 0.8;
+}
+
+.auth-orbit-inner {
+  width: var(--auth-orbit-sm);
+  height: var(--auth-orbit-sm);
+  border: 1px dashed rgba(180, 190, 205, 0.16);
+  animation: auth-orbit-counter 28s linear infinite;
+}
+
+.auth-orbit-inner::after {
+  content: "";
+  position: absolute;
+  bottom: -3px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: 50%;
+  background: rgba(226, 232, 240, 0.8);
+  box-shadow: 0 0 12px rgba(226, 232, 240, 0.45);
+  opacity: 0.45;
+}
+
+/* Floating dust particles */
+.auth-dust {
+  position: absolute;
+  inset: 0;
+}
+
+.auth-dust span {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: rgba(251, 191, 36, 0.8);
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.45);
+  opacity: 0;
+  animation: auth-dust-rise 9s ease-in-out infinite;
+}
+
+.auth-dust span:nth-child(3n) {
+  width: 2px;
+  height: 2px;
+  background: rgba(226, 232, 240, 0.75);
+  box-shadow: 0 0 8px rgba(226, 232, 240, 0.35);
+}
+
+.auth-dust span:nth-child(4n) {
+  width: 4px;
+  height: 4px;
+}
+
+.auth-dust span:nth-child(1) {
+  left: 8%;
+  top: 72%;
+  animation-delay: -1s;
+  animation-duration: 9s;
+}
+
+.auth-dust span:nth-child(2) {
+  left: 18%;
+  top: 22%;
+  animation-delay: -4s;
+  animation-duration: 11s;
+}
+
+.auth-dust span:nth-child(3) {
+  left: 29%;
+  top: 84%;
+  animation-delay: -7s;
+  animation-duration: 8s;
+}
+
+.auth-dust span:nth-child(4) {
+  left: 38%;
+  top: 12%;
+  animation-delay: -2.5s;
+  animation-duration: 10s;
+}
+
+.auth-dust span:nth-child(5) {
+  left: 68%;
+  top: 18%;
+  animation-delay: -6s;
+  animation-duration: 12s;
+}
+
+.auth-dust span:nth-child(6) {
+  left: 82%;
+  top: 68%;
+  animation-delay: -3s;
+  animation-duration: 9.5s;
+}
+
+.auth-dust span:nth-child(7) {
+  left: 91%;
+  top: 38%;
+  animation-delay: -8s;
+  animation-duration: 11.5s;
+}
+
+.auth-dust span:nth-child(8) {
+  left: 74%;
+  top: 88%;
+  animation-delay: -5s;
+  animation-duration: 8.5s;
+}
+
+.auth-dust span:nth-child(9) {
+  left: 12%;
+  top: 48%;
+  animation-delay: -9s;
+  animation-duration: 10.5s;
+}
+
+.auth-dust span:nth-child(10) {
+  left: 88%;
+  top: 84%;
+  animation-delay: -2s;
+  animation-duration: 9.8s;
+}
+
+/* ---------- Keyframes ---------- */
+@keyframes auth-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes auth-grid-pan {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(64px, 64px, 0);
+  }
+}
+
+@keyframes auth-glow-warm {
+  from {
+    transform: translate3d(-10px, -8px, 0) scale(1);
+    opacity: 0.8;
+  }
+  to {
+    transform: translate3d(60px, 54px, 0) scale(1.12);
+    opacity: 1;
+  }
+}
+
+@keyframes auth-glow-cool {
+  from {
+    transform: translate3d(16px, 12px, 0) scale(1.05);
+    opacity: 0.65;
+  }
+  to {
+    transform: translate3d(-70px, -60px, 0) scale(0.92);
+    opacity: 0.9;
+  }
+}
+
+@keyframes auth-scan {
+  0% {
+    transform: translateX(-30vw) skewX(-16deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.65;
+  }
+  55% {
+    opacity: 0.4;
+  }
+  100% {
+    transform: translateX(150vw) skewX(-16deg);
+    opacity: 0;
+  }
+}
+
+@keyframes auth-orbit-clockwise {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@keyframes auth-orbit-counter {
+  from {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+}
+
+@keyframes auth-dust-rise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.6);
+  }
+  20% {
+    opacity: 0.65;
+  }
+  60% {
+    opacity: 0.35;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(14px, -52px, 0) scale(1);
+  }
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 640px) {
+  .auth-backdrop {
+    --auth-orbit-lg: 500px;
+    --auth-orbit-sm: 340px;
+  }
+
+  .auth-scan {
+    width: 45%;
+    filter: blur(10px);
+  }
+
+  .auth-dust span:nth-child(n + 9) {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .login-container,
+  .register-container {
+    padding: 76px 16px 32px;
+  }
+
+  .login-card,
+  .register-card {
+    width: 100%;
+  }
+}
+
+/* ---------- Reduced motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .login-card,
+  .register-card,
+  .auth-grid,
+  .auth-glow,
+  .auth-scan,
+  .auth-orbit,
+  .auth-dust span {
+    animation: none !important;
+  }
+
+  .auth-scan {
+    display: none;
+  }
+
+  .auth-dust span {
+    opacity: 0.35;
+  }
+}

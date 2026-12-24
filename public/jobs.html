@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jobs - JobHunt</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <link rel="stylesheet" href="dashboard.css">
+    <link rel="stylesheet" href="ui.css">
+</head>
+<body>
+    <header class="navbar">
+        <div class="logo">JobHunt</div>
+        <nav class="nav-links">
+            <a href="index.html">Home</a>
+            <a href="jobs.html" class="active">Find Jobs</a>
+            <a href="Applicant-dashboard.html#applications">Applications</a>
+            <a href="employer-dashboard.html">Employer</a>
+        </nav>
+        <div class="profile">
+            <button class="primary-btn" id="jobsActionBtn" type="button">Login</button>
+        </div>
+    </header>
+
+    <main class="dashboard single-column">
+        <section class="content">
+            <div class="section active">
+                <div class="section-header">
+                    <div>
+                        <p class="eyebrow">Open roles</p>
+                        <h1>Latest jobs from employers</h1>
+                        <p>All jobs here are pulled from the same data used by the dashboards.</p>
+                    </div>
+                </div>
+                <div id="jobsFilters"></div>
+                <div id="jobsFilterChips" class="filter-chips"></div>
+                <p class="results-summary" id="jobsSummary"></p>
+                <div class="card-grid" id="jobsList"></div>
+                <div class="pagination" id="jobsPagination"></div>
+            </div>
+        </section>
+    </main>
+
+    <script src="app-data.js"></script>
+    <script src="jobs.js"></script>
+</body>
+</html>

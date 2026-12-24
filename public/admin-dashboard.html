@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard - JobHunt</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <link rel="stylesheet" href="dashboard.css">
+    <link rel="stylesheet" href="ui.css">
+</head>
+<body>
+    <header class="navbar">
+        <div class="logo">JobHunt</div>
+        <nav class="nav-links">
+            <a href="index.html">Home</a>
+            <a href="#overview">Overview</a>
+            <a href="#users">Users</a>
+            <a href="#jobs">Jobs</a>
+            <a href="#reports">Reports</a>
+        </nav>
+        <div class="profile">
+            <button class="profile-trigger" id="profileBtn" type="button">AD</button>
+            <div class="profile-menu" id="profileMenu">
+                <p><b id="menuName"></b></p>
+                <p id="menuRole"></p>
+                <hr>
+                <button id="logoutBtn" type="button">Logout</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="dashboard">
+        <aside class="sidebar">
+            <h2>Admin</h2>
+            <ul>
+                <li><a href="#overview" class="active">Overview</a></li>
+                <li><a href="#users">Users</a></li>
+                <li><a href="#jobs">Jobs</a></li>
+                <li><a href="#applications">Applications</a></li>
+                <li><a href="#reports">Reports</a></li>
+                <li><a href="#newsletter">Newsletter</a></li>
+                <li><a href="#audit">Audit Log</a></li>
+            </ul>
+        </aside>
+
+        <section class="content">
+            <div id="overview" class="section active">
+                <div class="section-header">
+                    <div>
+                        <p class="eyebrow">Admin</p>
+                        <h1>Platform overview</h1>
+                        <p>Monitor users, job postings, applications and moderation activity.</p>
+                    </div>
+                </div>
+                <div class="stats" id="adminOverviewStats"></div>
+                <div class="chart-grid">
+                    <div class="chart-card">
+                        <h3>New signups</h3>
+                        <p class="chart-subtitle">Last 7 days</p>
+                        <div id="adminSignupsChart" class="chart-list"></div>
+                    </div>
+                    <div class="chart-card">
+                        <h3>Applications</h3>
+                        <p class="chart-subtitle">Last 7 days</p>
+                        <div id="adminApplicationsChart" class="chart-list"></div>
+                    </div>
+                    <div class="chart-card">
+                        <h3>Jobs by category</h3>
+                        <p class="chart-subtitle">All job postings</p>
+                        <div id="adminCategoryChart" class="chart-list"></div>
+                    </div>
+                    <div class="chart-card">
+                        <h3>Applications by status</h3>
+                        <p class="chart-subtitle">Current pipeline</p>
+                        <div id="adminStatusChart" class="chart-list"></div>
+                    </div>
+                </div>
+                <div class="admin-activity-grid">
+                    <div class="panel">
+                        <h3>Newest users</h3>
+                        <div id="adminRecentUsers" class="admin-activity-list"></div>
+                    </div>
+                    <div class="panel">
+                        <h3>Latest jobs</h3>
+                        <div id="adminRecentJobs" class="admin-activity-list"></div>
+                    </div>
+                    <div class="panel">
+                        <h3>Recent applications</h3>
+                        <div id="adminRecentApplications" class="admin-activity-list"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="users" class="section">
+                <div class="section-header">
+                    <div>
+                        <p class="eyebrow">People</p>
+                        <h1>Manage users</h1>
+                        <p>Search accounts, review activity, block abusive users or remove accounts.</p>
+                    </div>
+                </div>
+                <div class="filter-bar panel">
+                    <input type="search" id="adminUserSearch" placeholder="Search name, email or company" aria-label="Search users">
+                    <select id="adminUserRole" aria-label="Filter users by role">
+                        <option value="">All roles</option>
+                        <option value="applicant">Applicants</option>
+                        <option value="employer">Employers</option>
+                        <option value="admin">Admins</option>
+                    </select>
+                    <select id="adminUserStatus" aria-label="Filter users by status">
+                        <option value="">All statuses</option>
+                        <option value="active">Active</option>
+                        <option value="blocked">Blocked</option>
+                    </select>
+                    <select id="adminUserSort" aria-label="Sort users">
+                        <option value="newest">Newest first</option>
+                        <option value="oldest">Oldest first</option>
+                        <option value="name">Name A-Z</option>
+                    </select>
+                    <button type="button" class="primary-btn" id="adminUsersApplyBtn">Filter</button>
+                    <button type="button" class="secondary-btn" id="adminUsersResetBtn">Reset</button>
+                </div>
+                <p class="results-summary" id="adminUsersSummary"></p>
+                <div class="table-shell">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>User</th>
+                                <th>Role</th>
+                                <th>Status</th>
+                                <th>Joined</th>
+                                <th>Activity</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="adminUsersTable"></tbody>
+                    </table>
+                </div>
+                <div class="pagination" id="adminUsersPagination"></div>
+            </div>
+
+            <div id="jobs" class="section">
+                <div class="section-header">
+                    <div>
+                        <p class="eyebrow">Moderation</p>
+                        <h1>Manage job postings</h1>
+                        <p>Flag suspicious posts to hide them publicly, feature standout roles or remove spam.</p>
+                    </div>
+                </div>
+                <div class="filter-bar panel">
+                    <input type="search" id="adminJobSearch" placeholder="Search jobs or companies" aria-label="Search jobs">
+                    <select id="adminJobStatus" aria-label="Filter jobs by status">
+                        <option value="all">All jobs</option>
+                        <option value="open">Open</option>
+                        <option value="closed">Closed</option>
+                        <option value="expired">Expired</option>
+                        <option value="flagged">Flagged</option>
+                        <option value="featured">Featured</option>
+                    </select>
+                    <select id="adminJobSort" aria-label="Sort jobs">
+                        <option value="newest">Newest first</option>
+                        <option value="oldest">Oldest first</option>
+                    </select>
+                    <button type="button" class="primary-btn" id="adminJobsApplyBtn">Filter</button>
+                    <button type="button" class="secondary-btn" id="adminJobsResetBtn">Reset</button>
+                </div>
+                <p class="results-summary" id="adminJobsSummary"></p>
+                <div class="table-shell">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Job</th>
+                                <th>Employer</th>
+                                <th>Status</th>
+                                <th>Applicants</th>
+                                <th>Posted</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="adminJobsTable"></tbody>
+                    </table>
+                </div>
+                <div class="pagination" id="adminJobsPagination"></div>
+            </div>
+
+            <div id="applications" class="section">
+                <div class="section-header">
+                    <div>
+                        <p class="eyebrow">Activity</p>
+                        <h1>All applications</h1>
+                        <p>A read-only view of every application submitted on the platform.</p>
+                    </div>
+                </div>
+                <div class="filter-bar panel">
+                    <input type="search" id="adminApplicationSearch" placeholder="Search applicant, job or company" aria-label="Search applications">
+                    <select id="adminApplicationStatus" aria-label="Filter applications by status">
+                        <option value="">All statuses</option>
+                        <option value="Applied">Applied</option>
+                        <option value="Under Review">Under Review</option>
+                        <option value="Interview Scheduled">Interview Scheduled</option>
+                        <option value="Rejected">Rejected</option>
+                        <option value="Hired">Hired</option>
+                    </select>
+                    <button type="button" class="primary-btn" id="adminApplicationsApplyBtn">Filter</button>
+                    <button type="button" class="secondary-btn" id="adminApplicationsResetBtn">Reset</button>
+                </div>
+                <p class="results-summary" id="adminApplicationsSummary"></p>
+                <div class="table-shell">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Applicant</th>
+                                <th>Job</th>
+                                <th>Status</th>
+                                <th>Applied On</th>
+                            </tr>
+                        </thead>
+                        <tbody id="adminApplicationsTable"></tbody>
+                    </table>
+                </div>
+                <div class="pagination" id="adminApplicationsPagination"></div>
+            </div>
+
+            <div id="reports" class="section">
+                <div class="section-header">
+                    <div>
+                        <p class="eyebrow">Trust &amp; safety</p>
+                        <h1>Reported jobs</h1>
+                        <p>Review reports submitted by job seekers and employers.</p>
+                    </div>
+                </div>
+                <div class="filter-bar panel">
+                    <select id="adminReportStatus" aria-label="Filter reports by status">
+                        <option value="">All reports</option>
+                        <option value="Open">Open</option>
+                        <option value="Resolved">Resolved</option>
+                        <option value="Dismissed">Dismissed</option>
+                    </select>
+                    <button type="button" class="primary-btn" id="adminReportsApplyBtn">Filter</button>
+                    <button type="button" class="secondary-btn" id="adminReportsResetBtn">Reset</button>
+                </div>
+                <p class="results-summary" id="adminReportsSummary"></p>
+                <div id="adminReportsList" class="report-list"></div>
+                <div class="pagination" id="adminReportsPagination"></div>
+            </div>
+
+            <div id="newsletter" class="section">
+                <div class="section-header">
+                    <div>
+                        <p class="eyebrow">Audience</p>
+                        <h1>Newsletter subscribers</h1>
+                        <p>People who subscribed to job alerts and updates.</p>
+                    </div>
+                </div>
+                <div class="filter-bar panel">
+                    <input type="search" id="adminNewsletterSearch" placeholder="Search by email" aria-label="Search newsletter subscribers">
+                    <button type="button" class="primary-btn" id="adminNewsletterApplyBtn">Filter</button>
+                    <button type="button" class="secondary-btn" id="adminNewsletterResetBtn">Reset</button>
+                </div>
+                <p class="results-summary" id="adminNewsletterSummary"></p>
+                <div class="table-shell">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Email</th>
+                                <th>Subscribed On</th>
+                            </tr>
+                        </thead>
+                        <tbody id="adminNewsletterTable"></tbody>
+                    </table>
+                </div>
+                <div class="pagination" id="adminNewsletterPagination"></div>
+            </div>
+
+            <div id="audit" class="section">
+                <div class="section-header">
+                    <div>
+                        <p class="eyebrow">Accountability</p>
+                        <h1>Audit log</h1>
+                        <p>A history of moderation and account actions taken by administrators.</p>
+                    </div>
+                </div>
+                <div class="filter-bar panel">
+                    <input type="search" id="adminAuditSearch" placeholder="Search action details" aria-label="Search audit log details">
+                    <select id="adminAuditAction" aria-label="Filter audit log by action type">
+                        <option value="">All actions</option>
+                        <option value="user.">User actions</option>
+                        <option value="job.">Job actions</option>
+                        <option value="report.">Report actions</option>
+                    </select>
+                    <button type="button" class="primary-btn" id="adminAuditApplyBtn">Filter</button>
+                    <button type="button" class="secondary-btn" id="adminAuditResetBtn">Reset</button>
+                </div>
+                <p class="results-summary" id="adminAuditSummary"></p>
+                <div class="table-shell">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Time</th>
+                                <th>Admin</th>
+                                <th>Action</th>
+                                <th>Details</th>
+                            </tr>
+                        </thead>
+                        <tbody id="adminAuditTable"></tbody>
+                    </table>
+                </div>
+                <div class="pagination" id="adminAuditPagination"></div>
+            </div>
+        </section>
+    </main>
+
+    <script src="app-data.js"></script>
+    <script src="admin-dashboard.js"></script>
+</body>
+</html>

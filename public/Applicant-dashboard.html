@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Applicant Dashboard - JobHunt</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <link rel="stylesheet" href="dashboard.css">
+    <link rel="stylesheet" href="ui.css">
+</head>
+<body>
+    <header class="navbar">
+        <div class="logo">JobHunt</div>
+        <nav class="nav-links">
+            <a href="index.html">Home</a>
+            <a href="#open-jobs">Open Jobs</a>
+            <a href="#applications">Applications</a>
+            <a href="#profile">Profile</a>
+        </nav>
+        <div class="profile">
+            <button class="profile-trigger" id="profileBtn" type="button">AP</button>
+            <div class="profile-menu" id="profileMenu">
+                <p><b id="menuName"></b></p>
+                <p id="menuRole"></p>
+                <hr>
+                <button id="logoutBtn" type="button">Logout</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="dashboard">
+        <aside class="sidebar">
+            <h2>Applicant</h2>
+            <ul>
+                <li><a href="#overview" class="active">Overview</a></li>
+                <li><a href="#open-jobs">Open Jobs</a></li>
+                <li><a href="#recommended">Recommended</a></li>
+                <li><a href="#saved-jobs">Saved Jobs</a></li>
+                <li><a href="#applications">Application Status</a></li>
+                <li><a href="#notifications">Notifications <span class="nav-badge" id="unreadBadge" hidden></span></a></li>
+                <li><a href="#profile">Profile</a></li>
+            </ul>
+        </aside>
+
+        <section class="content">
+            <div id="overview" class="section active">
+                <div class="section-header">
+                    <div>
+                        <p class="eyebrow">Dashboard</p>
+                        <h1 id="overviewHeading">Welcome</h1>
+                    </div>
+                </div>
+                <div id="applicantWelcomeBanner" class="welcome-banner"></div>
+                <div class="stats" id="overviewStats"></div>
+                <div class="panel pipeline-panel">
+                    <h3>Application pipeline</h3>
+                    <p class="form-hint">Click a stage to see the matching applications.</p>
+                    <div id="applicantPipeline" class="pipeline-strip"></div>
+                </div>
+                <div class="panel">
+                    <h3>Recent activity</h3>
+                    <div id="recentApplications" class="stack-list empty-state">No applications yet.</div>
+                </div>
+            </div>
+
+            <div id="open-jobs" class="section">
+                <div class="section-header">
+                    <div>
+                        <p class="eyebrow">Discover</p>
+                        <h1>Jobs from employers</h1>
+                        <p>Apply directly here and track every status update from employers.</p>
+                    </div>
+                    <div class="stat-card">
+                        <h3>Open roles</h3>
+                        <p id="openJobsCount">0</p>
+                    </div>
+                </div>
+                <div id="applicantJobsFilters"></div>
+                <div id="applicantJobsFilterChips" class="filter-chips"></div>
+                <p class="results-summary" id="openJobsSummary"></p>
+                <div class="card-grid" id="openJobsList"></div>
+                <div class="pagination" id="openJobsPagination"></div>
+            </div>
+
+            <div id="recommended" class="section">
+                <div class="section-header">
+                    <div>
+                        <p class="eyebrow">For you</p>
+                        <h1>Recommended jobs</h1>
+                        <p>Open roles ranked by how well they match the skills on your profile.</p>
+                    </div>
+                </div>
+                <p class="results-summary" id="recommendedSummary"></p>
+                <div class="card-grid" id="recommendedList"></div>
+                <div class="pagination" id="recommendedPagination"></div>
+            </div>
+
+            <div id="saved-jobs" class="section">
+                <div class="section-header">
+                    <div>
+                        <p class="eyebrow">Shortlist</p>
+                        <h1>Saved jobs</h1>
+                        <p>Roles you bookmarked to review or apply for later.</p>
+                    </div>
+                </div>
+                <p class="results-summary" id="savedJobsSummary"></p>
+                <div class="card-grid" id="savedJobsList"></div>
+                <div class="pagination" id="savedJobsPagination"></div>
+            </div>
+
+            <div id="applications" class="section">
+                <div class="section-header">
+                    <div>
+                        <p class="eyebrow">Tracking</p>
+                        <h1>Your applications</h1>
+                    </div>
+                </div>
+                <div id="applicationStatusTabs" class="status-tabs" role="tablist" aria-label="Filter applications by status"></div>
+                <div class="filter-bar panel">
+                    <select id="applicationStatusFilter" aria-label="Filter applications by status">
+                        <option value="">All statuses</option>
+                        <option value="Applied">Applied</option>
+                        <option value="Under Review">Under Review</option>
+                        <option value="Interview Scheduled">Interview Scheduled</option>
+                        <option value="Rejected">Rejected</option>
+                        <option value="Hired">Hired</option>
+                    </select>
+                </div>
+                <p class="results-summary" id="applicationsSummary"></p>
+                <div class="table-shell">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Role</th>
+                                <th>Company</th>
+                                <th>Applied On</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="applicationsTable"></tbody>
+                    </table>
+                </div>
+                <div class="pagination" id="applicationsPagination"></div>
+            </div>
+
+            <div id="notifications" class="section">
+                <div class="section-header">
+                    <div>
+                        <p class="eyebrow">Inbox</p>
+                        <h1>Notifications</h1>
+                        <p>Updates about your applications and job postings.</p>
+                    </div>
+                    <div class="section-actions">
+                        <button type="button" class="secondary-btn" id="markAllReadBtn">Mark all as read</button>
+                    </div>
+                </div>
+                <div id="notificationsList"></div>
+                <div class="pagination" id="notificationsPagination"></div>
+            </div>
+
+            <div id="profile" class="section">
+                <div class="section-header">
+                    <div>
+                        <p class="eyebrow">Profile</p>
+                        <h1>Build your professional profile</h1>
+                        <p>This is what recruiters see when you apply. Keep it complete, clear and up to date.</p>
+                    </div>
+                </div>
+
+                <div class="profile-layout">
+                    <aside class="profile-side">
+                        <div id="applicantProfileHero" class="profile-hero"></div>
+                        <div id="profileChecklist" class="profile-checklist"></div>
+                    </aside>
+
+                    <div class="profile-main">
+                        <form class="profile-form profile-editor" id="profileForm">
+                            <div class="form-section">
+                                <div class="form-section-head">
+                                    <div>
+                                        <h3>Personal details</h3>
+                                        <p>How employers can identify and reach you.</p>
+                                    </div>
+                                    <span class="form-section-tag">Required basics</span>
+                                </div>
+                                <div class="form-grid">
+                                    <div class="form-field">
+                                        <label for="name">Full name</label>
+                                        <input type="text" id="name" autocomplete="name" placeholder="Your full name" required>
+                                    </div>
+                                    <div class="form-field">
+                                        <label for="email">Email address</label>
+                                        <input type="email" id="email" autocomplete="email" placeholder="you@example.com" required>
+                                    </div>
+                                    <div class="form-field">
+                                        <label for="title">Current role</label>
+                                        <input type="text" id="title" placeholder="Frontend Developer">
+                                    </div>
+                                    <div class="form-field">
+                                        <label for="location">Location</label>
+                                        <input type="text" id="location" placeholder="Pune, India">
+                                    </div>
+                                    <div class="form-field">
+                                        <label for="phone">Phone</label>
+                                        <input type="text" id="phone" autocomplete="tel" placeholder="+91 98765 43210">
+                                    </div>
+                                    <div class="form-field">
+                                        <label for="experience">Experience</label>
+                                        <input type="text" id="experience" placeholder="2 years">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="form-section">
+                                <div class="form-section-head">
+                                    <div>
+                                        <h3>Professional summary</h3>
+                                        <p>Highlight your strengths so the right roles find you.</p>
+                                    </div>
+                                </div>
+                                <div class="form-grid">
+                                    <div class="form-field full-span">
+                                        <label for="skills">Skills</label>
+                                        <textarea id="skills" placeholder="HTML, CSS, JavaScript, React"></textarea>
+                                        <p class="form-hint">Separate skills with commas. These power your recommended jobs.</p>
+                                    </div>
+                                    <div class="form-field full-span">
+                                        <label for="bio">About you</label>
+                                        <textarea id="bio" placeholder="Tell employers about your background, interests and what you are looking for."></textarea>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="form-actions-bar">
+                                <p class="form-hint">Updates are reflected on new and existing applications.</p>
+                                <button type="submit" id="profileSubmitBtn" class="primary-btn">Save profile changes</button>
+                            </div>
+                        </form>
+
+                        <div class="panel resume-box resume-manager">
+                            <div class="resume-manager-head">
+                                <span class="resume-icon" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h6"/></svg>
+                                </span>
+                                <div>
+                                    <h3>Resume</h3>
+                                    <p class="form-hint">Recruiters can open this file whenever you apply to their job.</p>
+                                </div>
+                            </div>
+                            <p class="resume-status" id="resumeStatus">No resume uploaded yet.</p>
+                            <div class="resume-actions">
+                                <input type="file" id="resumeFile" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" aria-label="Choose resume file">
+                                <button type="button" class="primary-btn" id="uploadResumeBtn">Upload Resume</button>
+                                <button type="button" class="secondary-btn" id="viewResumeBtn" hidden>View Resume</button>
+                                <button type="button" class="danger-btn" id="deleteResumeBtn" hidden>Delete Resume</button>
+                            </div>
+                            <p class="form-hint">PDF, DOC or DOCX up to 5 MB. You need an uploaded resume before applying to jobs.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script src="app-data.js"></script>
+    <script src="Applicant-dashboard.js"></script>
+</body>
+</html>

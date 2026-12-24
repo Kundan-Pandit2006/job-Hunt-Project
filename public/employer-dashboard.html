@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Employer Dashboard - JobHunt</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <link rel="stylesheet" href="dashboard.css">
+    <link rel="stylesheet" href="ui.css">
+</head>
+<body>
+    <header class="navbar">
+        <div class="logo">JobHunt</div>
+        <nav class="nav-links">
+            <a href="index.html">Home</a>
+            <a href="#post-job">Post Job</a>
+            <a href="#posted-jobs">Posted Jobs</a>
+            <a href="#applications">Applications</a>
+        </nav>
+        <div class="profile">
+            <button class="profile-trigger" id="profileBtn" type="button">EM</button>
+            <div class="profile-menu" id="profileMenu">
+                <p><b id="menuName"></b></p>
+                <p id="menuRole"></p>
+                <hr>
+                <button id="logoutBtn" type="button">Logout</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="dashboard">
+        <aside class="sidebar">
+            <h2>Employer</h2>
+            <ul>
+                <li><a href="#overview" class="active">Overview</a></li>
+                <li><a href="#post-job">Post Job</a></li>
+                <li><a href="#posted-jobs">Posted Jobs</a></li>
+                <li><a href="#applications">Applicants</a></li>
+                <li><a href="#notifications">Notifications <span class="nav-badge" id="unreadBadge" hidden></span></a></li>
+                <li><a href="#profile">Profile</a></li>
+            </ul>
+        </aside>
+
+        <section class="content">
+            <div id="overview" class="section active">
+                <div class="section-header">
+                    <div>
+                        <p class="eyebrow">Dashboard</p>
+                        <h1 id="overviewHeading">Employer dashboard</h1>
+                        <p>Track your job posts, applicants and hiring progress at a glance.</p>
+                    </div>
+                </div>
+                <div id="employerWelcomeBanner" class="welcome-banner employer-welcome-banner"></div>
+                <div class="stats employer-stats" id="overviewStats"></div>
+                <div class="panel pipeline-panel employer-pipeline-panel">
+                    <div class="panel-heading">
+                        <div>
+                            <h3>Hiring pipeline</h3>
+                            <p class="form-hint">Click a stage to review matching applicants.</p>
+                        </div>
+                    </div>
+                    <div id="employerPipeline" class="pipeline-strip"></div>
+                </div>
+                <div class="panel overview-activity-panel">
+                    <div class="panel-heading">
+                        <div>
+                            <h3>Recent applicants</h3>
+                            <p class="form-hint">Latest candidates who applied to your roles.</p>
+                        </div>
+                        <button type="button" class="secondary-btn small-btn" data-goto="applications">View all applicants</button>
+                    </div>
+                    <div id="recentApplicants" class="stack-list empty-state">No applications yet.</div>
+                </div>
+            </div>
+
+            <div id="post-job" class="section">
+                <div class="section-header">
+                    <div>
+                        <p class="eyebrow">Hiring</p>
+                        <h1 id="jobFormHeading">Create a new job post</h1>
+                        <p>Write a clear, complete role description to attract the right candidates.</p>
+                    </div>
+                </div>
+
+                <div class="job-composer-layout">
+                    <form class="profile-form profile-editor job-editor" id="jobForm">
+                        <div class="form-section">
+                            <div class="form-section-head">
+                                <div>
+                                    <h3>Role basics</h3>
+                                    <p>Tell candidates what the role is, where it sits and who is hiring.</p>
+                                </div>
+                                <span class="form-section-tag">Required</span>
+                            </div>
+                            <div class="form-grid">
+                                <div class="form-field full-span">
+                                    <label for="jobTitle">Job title</label>
+                                    <input type="text" id="jobTitle" placeholder="Frontend Developer" required>
+                                </div>
+                                <div class="form-field">
+                                    <label for="companyName">Company name</label>
+                                    <input type="text" id="companyName" placeholder="NextGen Labs" required>
+                                </div>
+                                <div class="form-field">
+                                    <label for="jobLocation">Location</label>
+                                    <input type="text" id="jobLocation" placeholder="Pune, India" required>
+                                </div>
+                                <div class="form-field">
+                                    <label for="jobType">Job type</label>
+                                    <input type="text" id="jobType" placeholder="Full Time / Internship" required>
+                                </div>
+                                <div class="form-field">
+                                    <label for="jobCategory">Category</label>
+                                    <select id="jobCategory" required>
+                                        <option value="">Select category</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="form-section">
+                            <div class="form-section-head">
+                                <div>
+                                    <h3>Compensation &amp; timeline</h3>
+                                    <p>Share the salary range and how long candidates have to apply.</p>
+                                </div>
+                            </div>
+                            <div class="form-grid">
+                                <div class="form-field">
+                                    <label for="jobSalary">Salary</label>
+                                    <input type="text" id="jobSalary" placeholder="6-9 LPA">
+                                    <p class="form-hint">Optional. Leave blank if you prefer not to share.</p>
+                                </div>
+                                <div class="form-field">
+                                    <label for="jobDeadline">Application deadline</label>
+                                    <input type="date" id="jobDeadline">
+                                    <p class="form-hint">Optional. Defaults to 30 days from posting.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="form-section">
+                            <div class="form-section-head">
+                                <div>
+                                    <h3>Role details</h3>
+                                    <p>Describe the day-to-day work, what you need and the key skills.</p>
+                                </div>
+                            </div>
+                            <div class="form-grid">
+                                <div class="form-field full-span">
+                                    <label for="jobDescription">Description</label>
+                                    <textarea id="jobDescription" placeholder="What will this person do? Describe the team, responsibilities and growth opportunities." required></textarea>
+                                </div>
+                                <div class="form-field full-span">
+                                    <label for="jobRequirements">Requirements</label>
+                                    <textarea id="jobRequirements" placeholder="Experience, qualifications and what a great candidate looks like." required></textarea>
+                                </div>
+                                <div class="form-field full-span">
+                                    <label for="jobSkills">Skills <span class="label-optional">(optional)</span></label>
+                                    <input type="text" id="jobSkills" placeholder="JavaScript, React, Node.js">
+                                    <p class="form-hint">Separate skills with commas. They appear as chips on the job card.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="form-actions-bar">
+                            <p class="form-hint">You can edit, close or reopen this post anytime from Posted Jobs.</p>
+                            <div class="job-form-buttons">
+                                <button type="button" class="secondary-btn" id="cancelEditBtn" hidden>Cancel Edit</button>
+                                <button type="submit" id="jobSubmitBtn" class="primary-btn">Post Job</button>
+                            </div>
+                        </div>
+                    </form>
+
+                    <aside class="job-composer-side">
+                        <div class="panel job-preview-card">
+                            <div class="job-preview-head">
+                                <span class="job-preview-badge">Live preview</span>
+                                <span class="cell-sub">How candidates will see it</span>
+                            </div>
+                            <div class="job-preview-body">
+                                <div class="job-preview-top">
+                                    <div class="company-avatar" id="jobPreviewAvatar" aria-hidden="true">JH</div>
+                                    <div class="job-preview-title-wrap">
+                                        <h3 id="jobPreviewTitle">Job title</h3>
+                                        <p id="jobPreviewCompany" class="company-line">Company name</p>
+                                    </div>
+                                </div>
+                                <div class="job-pills">
+                                    <span class="pill" id="jobPreviewType">Job type</span>
+                                    <span class="pill muted" id="jobPreviewSalary">Salary not shared</span>
+                                    <span class="pill" id="jobPreviewCategory">Category</span>
+                                </div>
+                                <p class="job-preview-meta" id="jobPreviewLocation">Location</p>
+                                <p class="job-preview-meta" id="jobPreviewDeadline">Open until filled</p>
+                                <div class="job-preview-text">
+                                    <strong>Description</strong>
+                                    <p id="jobPreviewDescription">Add a description to see a preview.</p>
+                                </div>
+                                <div class="job-preview-text">
+                                    <strong>Requirements</strong>
+                                    <p id="jobPreviewRequirements">Add requirements to see a preview.</p>
+                                </div>
+                                <div class="job-preview-skills" id="jobPreviewSkills"></div>
+                            </div>
+                        </div>
+
+                        <div class="panel employer-tip-card job-tips-card">
+                            <span class="employer-tip-icon" aria-hidden="true">&#9733;</span>
+                            <div>
+                                <h3>Tips for a stronger job post</h3>
+                                <ul class="employer-tip-list">
+                                    <li>Use a specific title like “React Frontend Developer” so the right candidates find it.</li>
+                                    <li>Explain the impact of the role, not just a list of duties.</li>
+                                    <li>Add a salary range and clear skills to build trust and improve responses.</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </aside>
+                </div>
+            </div>
+
+            <div id="posted-jobs" class="section">
+                <div class="section-header">
+                    <div>
+                        <p class="eyebrow">Jobs</p>
+                        <h1>Your job posts</h1>
+                        <p>Search, edit and control the status of every role you post.</p>
+                    </div>
+                </div>
+                <div class="filter-bar panel employer-filter-bar">
+                    <div class="filter-field">
+                        <label for="employerJobSearch">Search jobs</label>
+                        <input type="search" id="employerJobSearch" placeholder="Search by title, location or skill" aria-label="Search your job posts">
+                    </div>
+                    <div class="filter-field">
+                        <label for="employerJobStatus">Status</label>
+                        <select id="employerJobStatus" aria-label="Filter job posts by status">
+                            <option value="all">All statuses</option>
+                            <option value="open">Open</option>
+                            <option value="expired">Expired</option>
+                            <option value="closed">Closed</option>
+                        </select>
+                    </div>
+                    <div class="filter-field">
+                        <label for="employerJobSort">Sort by</label>
+                        <select id="employerJobSort" aria-label="Sort job posts">
+                            <option value="newest">Newest first</option>
+                            <option value="oldest">Oldest first</option>
+                        </select>
+                    </div>
+                    <div class="filter-actions">
+                        <button type="button" class="primary-btn" id="employerJobsApplyBtn">Filter</button>
+                        <button type="button" class="secondary-btn" id="employerJobsResetBtn">Reset</button>
+                    </div>
+                </div>
+                <div id="postedJobsFilterChips" class="filter-chips"></div>
+                <p class="results-summary" id="postedJobsSummary"></p>
+                <div class="card-grid employer-jobs-grid" id="postedJobsList"></div>
+                <div class="pagination" id="postedJobsPagination"></div>
+            </div>
+
+            <div id="applications" class="section">
+                <div class="section-header">
+                    <div>
+                        <p class="eyebrow">Pipeline</p>
+                        <h1>Manage applicants</h1>
+                        <p>Review candidates, open their profiles and keep every application status up to date.</p>
+                    </div>
+                </div>
+                <div id="employerStatusTabs" class="status-tabs" role="tablist" aria-label="Filter applications by status"></div>
+                <div class="filter-bar panel employer-filter-bar applications-filter-bar">
+                    <div class="filter-field">
+                        <label for="applicationJobFilter">Job</label>
+                        <select id="applicationJobFilter" aria-label="Filter applications by job">
+                            <option value="">All jobs</option>
+                        </select>
+                    </div>
+                    <div class="filter-field">
+                        <label for="applicationStatusFilter">Status</label>
+                        <select id="applicationStatusFilter" aria-label="Filter applications by status">
+                            <option value="">All statuses</option>
+                            <option value="Applied">Applied</option>
+                            <option value="Under Review">Under Review</option>
+                            <option value="Interview Scheduled">Interview Scheduled</option>
+                            <option value="Rejected">Rejected</option>
+                            <option value="Hired">Hired</option>
+                        </select>
+                    </div>
+                    <div class="filter-actions">
+                        <button type="button" class="secondary-btn" id="clearApplicationFiltersBtn">Reset filters</button>
+                    </div>
+                </div>
+                <p class="results-summary" id="applicationsSummary"></p>
+                <div class="table-shell employer-applications-shell">
+                    <table class="employer-applications-table">
+                        <thead>
+                            <tr>
+                                <th>Applicant</th>
+                                <th>Job</th>
+                                <th>Applied On</th>
+                                <th>Status</th>
+                                <th>Update status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="applicationsTable"></tbody>
+                    </table>
+                </div>
+                <div class="pagination" id="applicationsPagination"></div>
+            </div>
+
+            <div id="notifications" class="section employer-notifications">
+                <div class="section-header">
+                    <div>
+                        <p class="eyebrow">Inbox</p>
+                        <h1>Notifications</h1>
+                        <p>Updates about new applicants and job activity.</p>
+                    </div>
+                    <div class="section-actions">
+                        <button type="button" class="secondary-btn" id="markAllReadBtn">Mark all as read</button>
+                    </div>
+                </div>
+                <div class="notifications-summary" id="notificationsSummary">Loading notifications...</div>
+                <div class="panel employer-notifications-panel">
+                    <div id="notificationsList"></div>
+                </div>
+                <div class="pagination" id="notificationsPagination"></div>
+            </div>
+
+            <div id="profile" class="section">
+                <div class="section-header">
+                    <div>
+                        <p class="eyebrow">Company profile</p>
+                        <h1>Present your company</h1>
+                        <p>A complete company profile builds trust with candidates and appears alongside your job posts.</p>
+                    </div>
+                </div>
+
+                <div class="profile-layout">
+                    <aside class="profile-side">
+                        <div id="employerProfileHero" class="profile-hero employer-hero"></div>
+                        <div id="employerProfileChecklist" class="profile-checklist"></div>
+                    </aside>
+
+                    <div class="profile-main">
+                        <form class="profile-form profile-editor" id="profileForm">
+                            <div class="form-section">
+                                <div class="form-section-head">
+                                    <div>
+                                        <h3>Company identity</h3>
+                                        <p>The details candidates see on your job postings.</p>
+                                    </div>
+                                    <span class="form-section-tag">Public profile</span>
+                                </div>
+                                <div class="form-grid">
+                                    <div class="form-field">
+                                        <label for="companyTitle">Company name</label>
+                                        <input type="text" id="companyTitle" placeholder="NextGen Labs">
+                                    </div>
+                                    <div class="form-field">
+                                        <label for="website">Company website</label>
+                                        <input type="text" id="website" placeholder="https://example.com">
+                                    </div>
+                                    <div class="form-field">
+                                        <label for="location">Company location</label>
+                                        <input type="text" id="location" placeholder="Pune, India">
+                                    </div>
+                                    <div class="form-field">
+                                        <label for="phone">Company phone</label>
+                                        <input type="text" id="phone" autocomplete="tel" placeholder="+91 98765 43210">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="form-section">
+                                <div class="form-section-head">
+                                    <div>
+                                        <h3>Hiring contact</h3>
+                                        <p>Candidates and the JobHunt team will use these details to reach you.</p>
+                                    </div>
+                                </div>
+                                <div class="form-grid">
+                                    <div class="form-field">
+                                        <label for="name">Contact name</label>
+                                        <input type="text" id="name" autocomplete="name" placeholder="Your full name" required>
+                                    </div>
+                                    <div class="form-field">
+                                        <label for="title">Designation</label>
+                                        <input type="text" id="title" placeholder="Hiring Manager">
+                                    </div>
+                                    <div class="form-field full-span">
+                                        <label for="email">Work email</label>
+                                        <input type="email" id="email" autocomplete="email" placeholder="hiring@company.com" required>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="form-section">
+                                <div class="form-section-head">
+                                    <div>
+                                        <h3>About the company</h3>
+                                        <p>Share your mission, culture and the kind of people you want to hire.</p>
+                                    </div>
+                                </div>
+                                <div class="form-grid">
+                                    <div class="form-field full-span">
+                                        <label for="bio">Company overview</label>
+                                        <textarea id="bio" placeholder="Tell candidates about your company, culture and what makes your team a great place to work."></textarea>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="form-actions-bar">
+                                <p class="form-hint">Changes appear on your profile and future job posts.</p>
+                                <button type="submit" id="profileSubmitBtn" class="primary-btn">Save company profile</button>
+                            </div>
+                        </form>
+
+                        <div class="panel employer-tip-card">
+                            <span class="employer-tip-icon" aria-hidden="true">&#9733;</span>
+                            <div>
+                                <h3>Make your profile stand out</h3>
+                                <ul class="employer-tip-list">
+                                    <li>Add a clear company description so candidates understand your mission.</li>
+                                    <li>Include a website and location to make your posts look trustworthy.</li>
+                                    <li>Keep your hiring contact details current so applicants can reach you.</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <div class="modal-backdrop" id="applicantModal" hidden role="dialog" aria-modal="true" aria-labelledby="applicantModalTitle">
+        <div class="modal-card" role="document">
+            <div class="modal-head">
+                <div>
+                    <p class="eyebrow">Applicant profile</p>
+                    <h3 id="applicantModalTitle">Applicant</h3>
+                    <p class="modal-subtitle" id="applicantModalSubtitle"></p>
+                </div>
+                <button type="button" class="secondary-btn" id="applicantModalClose" aria-label="Close applicant profile">Close</button>
+            </div>
+            <div id="applicantModalBody"></div>
+        </div>
+    </div>
+
+    <script src="app-data.js"></script>
+    <script src="employer-dashboard.js"></script>
+</body>
+</html>

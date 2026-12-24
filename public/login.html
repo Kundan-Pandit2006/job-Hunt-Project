@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Login | JobHunt</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <link rel="stylesheet" href="login.css" />
+    <link rel="stylesheet" href="ui.css" />
+    <link rel="stylesheet" href="auth-backdrop.css" />
+</head>
+
+<body>
+    <!-- Animated ambient background -->
+    <div class="auth-backdrop" aria-hidden="true">
+        <div class="auth-grid"></div>
+        <div class="auth-glow auth-glow-warm"></div>
+        <div class="auth-glow auth-glow-cool"></div>
+        <div class="auth-scan"></div>
+        <div class="auth-vignette"></div>
+        <div class="auth-orbit auth-orbit-outer"></div>
+        <div class="auth-orbit auth-orbit-inner"></div>
+        <div class="auth-dust">
+            <span></span>
+            <span></span>
+            <span></span>
+            <span></span>
+            <span></span>
+            <span></span>
+            <span></span>
+            <span></span>
+            <span></span>
+            <span></span>
+        </div>
+    </div>
+
+    <a href="index.html" class="back-arrow">⬅ Home</a>
+
+    <div class="login-container">
+        <div class="login-card">
+
+            <h2>Welcome Back 👋</h2>
+            <p>Login to continue to JobHunt</p>
+
+            <form id="loginForm">
+                <div class="input-group">
+                    <label for="email">Email</label>
+                    <input type="email" id="email" placeholder="Enter your email" autocomplete="email" required />
+                </div>
+
+                <div class="input-group">
+                    <label for="password">Password</label>
+                    <input type="password" id="password" placeholder="Enter your password" autocomplete="current-password" required />
+                </div>
+
+                <button type="submit" class="login-btn">Login</button>
+            </form>
+
+            <div class="extra-links">
+                <span>Don't have an account?</span>
+                <a href="register.html">Register</a>
+            </div>
+
+        </div>
+    </div>
+
+    <script src="app-data.js"></script>
+    <script src="login.js"></script>
+</body>
+
+</html>

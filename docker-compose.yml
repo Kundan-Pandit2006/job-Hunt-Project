@@ -1,0 +1,37 @@
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      MONGODB_URI: mongodb://mongo:27017/jobhunt
+      # Set JWT_SECRET in your shell or .env before running in production.
+      JWT_SECRET: ${JWT_SECRET:-local-docker-secret-change-me-before-deploying-0123456789}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+      CLIENT_ORIGINS: ${CLIENT_ORIGINS:-}
+      MAX_RESUME_SIZE_MB: ${MAX_RESUME_SIZE_MB:-5}
+      BCRYPT_ROUNDS: ${BCRYPT_ROUNDS:-10}
+    ports:
+      - "5000:5000"
+    volumes:
+      - resume-uploads:/app/uploads/resumes
+
+volumes:
+  mongo-data:
+  resume-uploads:

@@ -1,21 +1,53 @@
 {
   "name": "job-portal",
   "version": "1.0.0",
-  "description": "jobhunt is a full stack project , includes features like job search, etc.",
-  "main": "Applicant-dashboard.js",
+  "description": "JobHunt - a full-stack job portal with job search, applications, recruiter tools and resume management.",
+  "main": "server/server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node server/server.js",
+    "dev": "node --watch server/server.js",
+    "seed": "node server/seed.js",
+    "test": "node --test tests/api.test.js",
+    "test:e2e": "playwright test",
+    "test:all": "npm test && npm run test:e2e"
+  },
+  "engines": {
+    "node": ">=18.18"
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Kundan-Pandit2006/joB-HUnt-intern-project.git"
   },
-  "keywords": [],
+  "keywords": [
+    "job-portal",
+    "express",
+    "mongodb",
+    "mongoose",
+    "jwt",
+    "full-stack"
+  ],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "bugs": {
     "url": "https://github.com/Kundan-Pandit2006/joB-HUnt-intern-project/issues"
   },
-  "homepage": "https://github.com/Kundan-Pandit2006/joB-HUnt-intern-project#readme"
+  "homepage": "https://github.com/Kundan-Pandit2006/joB-HUnt-intern-project#readme",
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "express-validator": "^7.3.2",
+    "helmet": "^9.0.0",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^9.13.6",
+    "multer": "^2.5.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "mongodb-memory-server": "^12.1.0",
+    "supertest": "^7.3.2"
+  }
 }
