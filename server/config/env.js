@@ -20,6 +20,12 @@ const config = {
     : path.join(ROOT_DIR, "uploads", "resumes"),
   maxResumeSizeMb: Number(process.env.MAX_RESUME_SIZE_MB) || 5,
   bcryptRounds: Number(process.env.BCRYPT_ROUNDS) || 10,
+  // Optional: only set this when local/network DNS resolution needs an override.
+  // Leave unset in production (Render uses the platform DNS).
+  dnsServers: (process.env.DNS_SERVERS || "")
+    .split(",")
+    .map((server) => server.trim())
+    .filter(Boolean),
   rootDir: ROOT_DIR,
   publicDir: path.join(ROOT_DIR, "public")
 };

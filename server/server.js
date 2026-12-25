@@ -2,14 +2,15 @@
 const mongoose = require("mongoose");
 const dns = require("node:dns");
 
-dns.setServers(["192.168.2.1"]);
-
 const { config, assertConfig } = require("./config/env");
 const { connectDB } = require("./config/db");
 const app = require("./app");
 
 async function start() {
   assertConfig();
+  if (config.dnsServers.length) {
+    dns.setServers(config.dnsServers);
+  }
   await connectDB();
 
   const server = app.listen(config.port, () => {

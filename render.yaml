@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: jobhunt
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: MONGODB_URI
+        sync: false
+      - key: MAX_RESUME_SIZE_MB
+        value: "5"
+      - key: BCRYPT_ROUNDS
+        value: "10"
