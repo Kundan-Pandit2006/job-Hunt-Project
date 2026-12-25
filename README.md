@@ -732,13 +732,7 @@ docker compose exec app node server/seed.js --force   # optional demo data
 You can host the static files from `public/` on a static host (Netlify, Vercel, S3+CloudFront, GitHub Pages) and the API elsewhere. To do this:
 
 1. Deploy the backend with `CLIENT_ORIGINS=https://your-frontend.example` (comma-separate multiple origins).
-2. In every HTML file that loads `app-data.js` (`index.html`, `login.html`, `register.html`, `jobs.html`, `Applicant-dashboard.html`, `employer-dashboard.html`), set the API base URL **before** `<script src="app-data.js"></script>`:
-   ```html
-   <script>
-     window.JOBHUNT_API_BASE = "https://api.your-domain.com";
-   </script>
-   ```
-   > The current strict CSP (`script-src 'self'`) blocks inline scripts. For a split deployment, either move this setting into a tiny external `config.js` file loaded before `app-data.js`, or relax the CSP in `server/app.js`. Serving the frontend from the same Express server is simpler and keeps the strict CSP intact.
+2. `public/config.js` is loaded before `app-data.js` on every page and selects the API base URL: relative `/api` on `localhost`/`127.0.0.1` (local development), and the deployed Render API (`https://job-hunt-project-backend.onrender.com/api`) on any deployed domain. Change `PRODUCTION_API_BASE` in `public/config.js` if you deploy the backend elsewhere.
 3. The API's CSP `connect-src` already allows `https:` origins, and CORS will allow the origins listed in `CLIENT_ORIGINS`.
 4. Make sure links between HTML files remain valid on the static host (all pages use relative filenames).
 

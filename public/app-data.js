@@ -19,7 +19,13 @@ const JOB_CATEGORIES = Object.freeze([
 ]);
 
 const JobPortalAPI = (() => {
-  const API_BASE = `${String(window.JOBHUNT_API_BASE || "").replace(/\/$/, "")}/api`;
+  function normalizeApiBase(value) {
+    const base = String(value || "").trim().replace(/\/+$/, "");
+    if (!base) return "/api";
+    return /\/api$/i.test(base) ? base : `${base}/api`;
+  }
+
+  const API_BASE = normalizeApiBase(window.JOBHUNT_API_BASE);
   const TOKEN_KEY = "jobhunt_token";
   const USER_KEY = "jobhunt_user";
   const PUBLIC_PAGES = ["login.html", "register.html"];
