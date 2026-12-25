@@ -65,6 +65,7 @@ function errorHandler(err, req, res, next) {
   }
 
   const body = { success: false, message };
+  if (typeof err?.code === "string") body.code = err.code;
   if (errors && errors.length) body.errors = errors;
 
   res.status(statusCode).json(body);

@@ -26,12 +26,50 @@ function expectNoPageErrors(errors) {
   expect(errors, `Unexpected browser errors:\n${errors.join("\n")}`).toEqual([]);
 }
 
+async function latestEmailFor(request, to, subjectPart = "") {
+  const response = await request.get("/api/__test__/emails");
+  expect(response.status(), await response.text()).toBe(200);
+  const { emails } = await response.json();
+  const matches = emails.filter(
+    (email) =>
+      String(email.to).toLowerCase() === String(to).toLowerCase() &&
+      (!subjectPart || String(email.subject).includes(subjectPart))
+  );
+  return matches[matches.length - 1];
+}
+
+function extractEmailLink(email, path) {
+  expect(email, `expected an email containing ${path}`).toBeTruthy();
+  const escapedPath = path.replace(".", "\\.");
+  const match = String(email.text).match(
+    new RegExp(`(https?://[^\\s]+${escapedPath}\\?token=[a-f0-9]+)`)
+  );
+  expect(match, `expected ${path} link in:\n${email.text}`).toBeTruthy();
+  return { url: match[1], token: match[1].split("token=")[1] };
+}
+
+async function verifyEmailViaApi(request, email) {
+  const mail = await latestEmailFor(request, email, "Verify");
+  const { token } = extractEmailLink(mail, "verify-email.html");
+  const verify = await request.post("/api/auth/verify-email", { data: { token } });
+  expect(verify.status(), await verify.text()).toBe(200);
+}
+
 async function registerViaApi(request, { name, email, password = "secret123", role }) {
   const response = await request.post("/api/auth/register", {
     data: { name, email, password, role }
   });
   expect(response.status(), await response.text()).toBe(201);
-  return response.json();
+  const registered = await response.json();
+  expect(registered.requiresVerification).toBe(true);
+  expect(registered.token).toBeUndefined();
+
+  await verifyEmailViaApi(request, email);
+  const login = await request.post("/api/auth/login", {
+    data: { email, password }
+  });
+  expect(login.status(), await login.text()).toBe(200);
+  return login.json();
 }
 
 async function uploadResumeViaApi(request, token) {
@@ -141,7 +179,7 @@ test.describe("JobHunt end-to-end flows", () => {
     await expect(page).toHaveURL(/\/login\.html\?next=Applicant-dashboard\.html/);
 
     await page.fill("#email", "employer@jobhunt.com");
-    await page.fill("#password", "123456");
+    await page.fill("#password", "e2e-employer-pass");
     await page.getByRole("button", { name: "Login" }).click();
 
     await expect(page).toHaveURL(/\/employer-dashboard\.html/);
@@ -162,7 +200,10 @@ test.describe("JobHunt end-to-end flows", () => {
     expectNoPageErrors(errors);
   });
 
-  test("applicant can register, upload a resume, save and apply to a job", async ({ page }) => {
+  test("applicant can register, verify email, upload a resume, save and apply to a job", async ({
+    page,
+    request
+  }) => {
     const errors = watchPageErrors(page);
     const email = uniqueEmail("applicant");
     const name = "Aarav Applicant";
@@ -174,6 +215,14 @@ test.describe("JobHunt end-to-end flows", () => {
     await page.fill("#confirmPassword", "secret123");
     await page.getByRole("button", { name: "Create Account" }).click();
 
+    await expect(page).toHaveURL(/\/verify-email\.html\?email=/);
+    await expect(page.locator("#verifyIntro")).toContainText(email);
+    await verifyEmailViaApi(request, email);
+
+    await page.goto("/login.html?verified=1");
+    await page.fill("#email", email);
+    await page.fill("#password", "secret123");
+    await page.getByRole("button", { name: "Login" }).click();
     await expect(page).toHaveURL(/\/Applicant-dashboard\.html/);
     await expect(page.locator("#overviewHeading")).toContainText(name);
 
@@ -238,6 +287,14 @@ test.describe("JobHunt end-to-end flows", () => {
     await expect(page.locator('input[name="role"][value="employer"]')).toBeChecked();
     await page.getByRole("button", { name: "Create Account" }).click();
 
+    await expect(page).toHaveURL(/\/verify-email\.html\?email=/);
+    await expect(page.locator("#verifyIntro")).toContainText(employerEmail);
+    await verifyEmailViaApi(request, employerEmail);
+
+    await page.goto("/login.html?verified=1");
+    await page.fill("#email", employerEmail);
+    await page.fill("#password", "secret123");
+    await page.getByRole("button", { name: "Login" }).click();
     await expect(page).toHaveURL(/\/employer-dashboard\.html/);
     await expect(page.locator("#overviewHeading")).toContainText("Meera Employer");
 
@@ -389,6 +446,43 @@ test.describe("JobHunt end-to-end flows", () => {
     expectNoPageErrors(errors);
   });
 
+  test("user can request a password reset, choose a new password and log in", async ({
+    page,
+    request
+  }) => {
+    const errors = watchPageErrors(page);
+    const email = uniqueEmail("reset-ui");
+    await registerViaApi(request, {
+      name: "Reset UI User",
+      email,
+      password: "secret123",
+      role: "applicant"
+    });
+
+    await page.goto("/login.html");
+    await page.getByRole("link", { name: "Forgot password?" }).click();
+    await expect(page).toHaveURL(/\/forgot-password\.html$/);
+    await page.fill("#email", email);
+    await page.getByRole("button", { name: "Send reset link" }).click();
+    await expect(page.locator("#formMessage")).toContainText(/If an account/i);
+
+    const mail = await latestEmailFor(request, email, "Reset");
+    const { url } = extractEmailLink(mail, "reset-password.html");
+    await page.goto(url);
+    await page.fill("#password", "newpass123");
+    await page.fill("#confirmPassword", "newpass123");
+    await page.getByRole("button", { name: "Reset password" }).click();
+    await expect(page.locator("#formMessage")).toContainText(/Password reset successfully/i);
+    await expect(page).toHaveURL(/\/login\.html\?reset=1/, { timeout: 6000 });
+
+    await page.fill("#email", email);
+    await page.fill("#password", "newpass123");
+    await page.getByRole("button", { name: "Login" }).click();
+    await expect(page).toHaveURL(/\/Applicant-dashboard\.html/);
+
+    expectNoPageErrors(errors);
+  });
+
   test("admin can monitor the platform, moderate a reported job and review the audit log", async ({ page, request }) => {
     const errors = watchPageErrors(page);
 
@@ -419,7 +513,7 @@ test.describe("JobHunt end-to-end flows", () => {
 
     await page.goto("/login.html");
     await page.fill("#email", "admin@jobhunt.com");
-    await page.fill("#password", "123456");
+    await page.fill("#password", "e2e-admin-pass");
     await page.getByRole("button", { name: "Login" }).click();
     await expect(page).toHaveURL(/\/admin-dashboard\.html/);
     await expect(page.locator("#adminOverviewStats")).toContainText("Total users");

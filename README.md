@@ -31,7 +31,7 @@ Applicants can search and filter jobs, manage a resume, apply, save jobs, track 
   - [Local Setup](#local-setup)
   - [Docker Quick Start](#docker-quick-start)
   - [Environment Variables](#environment-variables)
-  - [Demo Accounts](#demo-accounts)
+  - [Seed Accounts](#seed-accounts)
   - [Available Scripts](#available-scripts)
 - [API Reference](#api-reference)
 - [Testing](#testing)
@@ -86,20 +86,21 @@ Applicants can search and filter jobs, manage a resume, apply, save jobs, track 
 
 ### Applicant (Job Seeker)
 
-- Register, log in, and log out with JWT authentication and role-aware redirects.
+- Register, verify email through a time-limited single-use link, resend verification when needed, log in, and log out with JWT authentication and role-aware redirects.
+- Forgot-password and reset-password flow from the login page with single-use email links, secure password hashing, and session invalidation after reset.
 - Dashboard overview with welcome banner, profile completeness tracker, stat cards, application pipeline, and recent activity.
 - **Open Jobs** with search, filters (location, type, category, minimum salary), sorting, pagination, active filter chips, one-click apply, save/unsave, and job reporting.
 - **Recommended** jobs ranked by profile-skill matches, with match meter and matched-skill chips.
 - **Saved Jobs** with remove and apply actions plus a browse-jobs empty state.
 - **Application Status** table with status tabs, status filter, visual progress tracker, and pagination.
 - **Notifications** grouped by date with type icons, unread badge, mark-one-read, and mark-all-read.
-- Editable profile: name, email, current role, location, phone, experience, skills, and bio.
-- Resume management: upload (PDF/DOC/DOCX, default 5 MB limit), view/download, replace, and delete.
+- Editable profile: name, email, current role, location, phone, experience, skills, and bio. Changing email requires verifying the new address.
+- Resume management: upload (PDF/DOC/DOCX, default 5 MB limit), view/download, replace, and delete. Stored on local disk in development and Cloudinary in production.
 - Applying requires an uploaded resume; duplicate applications to the same job are blocked.
 
 ### Recruiter (Employer)
 
-- Register, log in, and log out with employer defaults (hiring title and company name captured at registration).
+- Register, verify email through a time-limited single-use link, log in, and log out with employer defaults (hiring title and company name captured at registration).
 - Dashboard overview: posted/open/closed/expired jobs, applications, under review, interviews, hired, and recent applicants.
 - Post jobs with title, company, location, type, category, salary, optional deadline, description, requirements, and optional skills.
 - Manage posted jobs with pagination, search, status filters (open/expired/closed), and sorting.
@@ -125,7 +126,9 @@ Applicants can search and filter jobs, manage a resume, apply, save jobs, track 
 - Public landing page with hero search, featured jobs, category cards, testimonial/category sections, and newsletter subscription.
 - Public job board with search across title, company, location, category, description, requirements, and skills; filters for type, category, and minimum salary; sorting and pagination.
 - Guests are redirected to `login.html?next=...` when they try to apply for or save a job.
-- Role-based access control for `applicant`, `employer`, and `admin`.
+- Email verification and password-reset pages (`verify-email.html`, `forgot-password.html`, `reset-password.html`) matching the existing auth design.
+- Transactional email delivery for verification and password-reset links via Resend in production, console output in development, and an in-memory capture provider in tests. Delivery failures are logged and handled without crashing registration or leaking account state.
+- Role-based access control for `applicant`, `employer`, and `admin`. Unverified accounts are blocked from login and protected API routes until their email is verified.
 - Server-side validation on write endpoints, centralized error handling, and consistent JSON responses.
 - In-app notification system for new applications, status changes, and removed jobs.
 - Job reporting workflow feeding the admin moderation queue.
@@ -136,11 +139,13 @@ Applicants can search and filter jobs, manage a resume, apply, save jobs, track 
 
 ## Key Behaviors
 
-- **Roles:** Public registration creates an `applicant` (default) or `employer`. Admin accounts are created via seeding or directly in the database. Protected dashboards guard on the client and the API enforces the same role and ownership rules server-side.
+- **Roles:** Public registration creates an `applicant` (default) or `employer`. Admin accounts are created via seeding in non-production or directly/controlled in the database. Protected dashboards guard on the client and the API enforces the same role and ownership rules server-side.
+- **Email verification:** New registrations are created with `emailVerified: false` and do not receive a JWT until verified. Verification and password-reset tokens are random 32-byte values; only SHA-256 hashes are stored in MongoDB with expiry timestamps, and each token is claimed atomically for single use. Existing accounts created before this field existed and seeded accounts are treated as verified.
+- **Password reset:** `POST /api/auth/forgot-password` returns the same generic message for known and unknown emails. A successful reset hashes the new password with bcrypt, verifies the email, clears reset/verification tokens, and increments `tokenVersion` so existing sessions are invalidated.
 - **Job status:** Jobs store a base `status` (`Open`/`Closed`) and a `deadline`. The effective status is computed: `Closed` when closed by the employer, `Expired` when open but past the deadline, and `Open` otherwise. New jobs default to a deadline 30 days from creation.
 - **Salary parsing:** Strings like `8-12 LPA`, `10 LPA`, `30000/month`, or `6,00,000 per annum` are parsed into numeric LPA values (`salaryMin`/`salaryMax`) used by the minimum-salary filter and salary sorting.
 - **Skills:** Job skills come from the optional `skills` field or are derived from the `requirements` text when omitted.
-- **Resumes:** Files are stored with randomized names in `UPLOAD_DIR` (default `uploads/resumes`, outside `public/`). Applicants can access their own resume; employers can access the resume of an applicant who applied to one of their jobs. Other users receive `403`/`404`.
+- **Resumes:** Uploads are handled in memory, validated by extension/MIME/size, and stored through a storage adapter. Development uses randomized filenames in `UPLOAD_DIR`; production uses Cloudinary authenticated raw assets with the public ID, URL, and metadata stored on the user record. Applicants can access their own resume; employers can access the resume of an applicant who applied to one of their jobs. Other users receive `403`/`404`.
 - **Notifications:** Created when an applicant applies (to the employer), when an application status changes (to the applicant), and when a job with applications is deleted (to affected applicants).
 - **Recommendations:** `GET /api/jobs/recommended` matches profile skills against open jobs using normalized keyword matching, not semantic/AI matching. Title/category matches score `2`; requirements/skills/description matches score `1`. Jobs with score `0` are excluded, and results are ordered by score then newest first. If no skills are listed, the API returns `basedOnSkills: false` with a prompt to add skills.
 
@@ -153,9 +158,10 @@ Applicants can search and filter jobs, manage a resume, apply, save jobs, track 
 | Runtime | Node.js >= 18.18 (CommonJS) |
 | Backend framework | Express 5 |
 | Database | MongoDB with Mongoose 9 |
-| Authentication | JSON Web Tokens (`jsonwebtoken`) + `bcryptjs` |
+| Authentication | JSON Web Tokens (`jsonwebtoken`) + `bcryptjs`, SHA-256 hashed single-use verification/reset tokens |
 | Validation | `express-validator` |
-| File uploads | `multer` (disk storage, type and size limits) |
+| File uploads | `multer` (memory storage, type and size limits) + `cloudinary` SDK (production) / local disk (development) |
+| Email | Resend HTTP API (production), console output (development), in-memory capture (tests) |
 | Security | `helmet`, `cors`, `express-rate-limit` |
 | Config | `dotenv` |
 | Frontend | Vanilla HTML5, CSS3, JavaScript (no build step) |
@@ -172,25 +178,27 @@ job-portal/
 │   ├── config.js                # Runtime API base URL (local vs. deployed)
 │   ├── app-data.js              # Centralized API client (JobPortalAPI) + UI helpers
 │   ├── index.html, script.js    # Landing page
-│   ├── login.html, register.html
+│   ├── login.html, login.js, register.html, register.js
+│   ├── forgot-password.*, reset-password.*, verify-email.*
 │   ├── jobs.html, jobs.js       # Public job search
 │   ├── Applicant-dashboard.*    # Applicant dashboard
 │   ├── employer-dashboard.*     # Employer dashboard
 │   ├── admin-dashboard.*        # Admin dashboard
-│   ├── style.css, ui.css, dashboard.css
+│   ├── style.css, ui.css, dashboard.css, auth-pages.css
 │   └── Images/, logos/          # Image assets
 ├── server/
 │   ├── app.js                   # Express app: security, CORS, routes, static files, errors
 │   ├── server.js                # Startup + graceful shutdown
-│   ├── seed.js                  # Demo account and sample job seeder
+│   ├── seed.js                  # Environment-driven demo account and sample job seeder
 │   ├── constants.js
 │   ├── config/                  # Env loading + MongoDB connection
 │   ├── models/                  # Mongoose schemas
 │   ├── controllers/             # Business logic
-│   ├── routes/                  # /api/* route definitions
+│   ├── routes/                  # /api/* route definitions (test-only helper route in test env)
 │   ├── validators/              # Request validation chains
 │   ├── middleware/              # Auth, validation, upload, rate limit, errors
-│   └── utils/                   # ApiError, serializers, salary/skills/date/pagination helpers
+│   ├── services/                # Email, Cloudinary, and resume storage adapters
+│   └── utils/                   # ApiError, serializers, secure tokens, salary/skills/date/pagination helpers
 ├── tests/
 │   ├── api.test.js              # API integration tests
 │   └── e2e/                     # Playwright E2E specs + isolated test server
@@ -226,8 +234,11 @@ cp .env.example .env
 
 # 3. Edit .env and set at least MONGODB_URI and JWT_SECRET
 #    Local example: mongodb://127.0.0.1:27017/jobhunt
+#    Development defaults to EMAIL_PROVIDER=console, so verification and
+#    password-reset links are printed in the server terminal.
 
-# 4. Optional: seed demo accounts and sample jobs
+# 4. Optional: to seed accounts and sample jobs, set the SEED_* variables
+#    listed in .env.example (names, emails, passwords) in .env, then run:
 npm run seed
 
 # 5. Start the server
@@ -236,7 +247,7 @@ npm run dev      # auto-restarts on server file changes
 npm start
 ```
 
-Open <http://localhost:5000>. The Express server serves both the API under `/api` and the frontend from `public/`.
+Open <http://localhost:5000>. New registrations must open the verification link before logging in. In local development the link is printed in the terminal by the `console` email provider.
 
 > There is no build step for the frontend. Edit files in `public/` and refresh the browser.
 
@@ -245,16 +256,20 @@ Open <http://localhost:5000>. The Express server serves both the API under `/api
 If Docker Desktop (or Docker Engine with Compose v2) is installed, run the app and MongoDB together without a local Node.js or MongoDB install:
 
 ```bash
-# 1. Build and start the app + database in the background
+# 1. Set JWT_SECRET and any optional SEED_* variables in your shell or .env,
+#    then build and start the app + database in the background
 docker compose up --build -d
 
 # 2. Optional: seed demo accounts and sample jobs
-#    (the container runs in production mode, so --force is required)
+#    (the container runs in production mode, so --force is required;
+#    SEED_* variables must be present in the container environment)
 docker compose exec app node server/seed.js --force
 ```
 
 Open <http://localhost:5000>.
 
+- Compose defaults to `EMAIL_PROVIDER=console` in the container, so verification and reset links appear in `docker compose logs -f app`. Set `EMAIL_PROVIDER=resend` plus `RESEND_API_KEY` and `EMAIL_FROM` for real email delivery.
+- Compose defaults to `RESUME_STORAGE=local` backed by the persistent `resume-uploads` volume. Set `RESUME_STORAGE=cloudinary` plus the `CLOUDINARY_*` variables to use Cloudinary.
 - Logs: `docker compose logs -f app`
 - Stop: `docker compose down`
 - Stop and delete all data (MongoDB + resumes): `docker compose down -v`
@@ -274,23 +289,35 @@ Copy `.env.example` to `.env` and adjust values. **Never commit real secrets to 
 | `MONGODB_URI` | **Yes** | — | MongoDB connection string. Local example: `mongodb://127.0.0.1:27017/jobhunt`. Production uses a MongoDB Atlas SRV URI with a database name and credentials. |
 | `JWT_SECRET` | **Yes** | — | Secret used to sign JWTs. Use a long random string (32+ characters in production). Generate one with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`. |
 | `JWT_EXPIRES_IN` | No | `7d` | JWT lifetime (any `jsonwebtoken` `expiresIn` value). |
+| `APP_BASE_URL` | Production | `http://localhost:<PORT>` | Frontend base URL used to build verification and reset links. Must be explicitly set in production (for Vercel: `https://job-hunt-project-rust.vercel.app`). |
 | `CLIENT_ORIGINS` | No | empty | Comma-separated browser origins allowed to call the API cross-origin. Required when the frontend is hosted separately (for example on Vercel). Leave empty when the frontend and API share the same Express server. |
+| `EMAIL_PROVIDER` | No | `resend` in production, `memory` in test, `console` otherwise | Email transport: `resend`, `console` (prints links locally/Docker), or `memory` (tests). Production defaults to `resend` and requires the two variables below; explicit `console` is allowed for local Docker only and logs a warning. |
+| `RESEND_API_KEY` | Production (Resend) | — | API key for [Resend](https://resend.com) email delivery. Never commit it. |
+| `EMAIL_FROM` | Production (Resend) | — | Verified sender for Resend, for example `JobHunt <no-reply@yourdomain.com>`. |
+| `EMAIL_VERIFICATION_TTL_MINUTES` | No | `1440` | Lifetime of email-verification tokens (24 hours). |
+| `PASSWORD_RESET_TTL_MINUTES` | No | `60` | Lifetime of password-reset tokens (1 hour). |
+| `RESUME_STORAGE` | No | `cloudinary` in production, `local` otherwise | Resume storage backend: `local` disk or `cloudinary`. Production defaults to `cloudinary`; local disk is intended for development or self-hosted persistent volumes. |
+| `CLOUDINARY_CLOUD_NAME` | Production (Cloudinary) | — | Cloudinary cloud name. Required when `RESUME_STORAGE=cloudinary`. |
+| `CLOUDINARY_API_KEY` | Production (Cloudinary) | — | Cloudinary API key. Required when `RESUME_STORAGE=cloudinary`. |
+| `CLOUDINARY_API_SECRET` | Production (Cloudinary) | — | Cloudinary API secret. Required when `RESUME_STORAGE=cloudinary`. Never commit it. |
+| `CLOUDINARY_FOLDER` | No | `jobhunt/resumes` | Folder within Cloudinary where authenticated resumes are stored. |
 | `MAX_RESUME_SIZE_MB` | No | `5` | Maximum resume upload size in MB. The applicant UI hint matches the default of 5 MB. |
-| `UPLOAD_DIR` | No | `./uploads/resumes` | Directory where resumes are stored. Use an absolute persistent-disk path in production. |
+| `UPLOAD_DIR` | No | `./uploads/resumes` | Directory for local resume storage when `RESUME_STORAGE=local`. Ignored by Cloudinary storage. |
 | `BCRYPT_ROUNDS` | No | `10` | Password hashing cost. Tests use a lower value for speed. |
 | `DNS_SERVERS` | No | empty | Optional comma-separated DNS servers for local networks that need a custom resolver. Leave unset in production; Render uses platform DNS. |
+| `SEED_EMPLOYER_NAME`, `SEED_EMPLOYER_EMAIL`, `SEED_EMPLOYER_PASSWORD` | Seed only | — | Development seed recruiter credentials. Required by `npm run seed`. |
+| `SEED_APPLICANT_NAME`, `SEED_APPLICANT_EMAIL`, `SEED_APPLICANT_PASSWORD` | Seed only | — | Development seed applicant credentials. Required by `npm run seed`. |
+| `SEED_ADMIN_NAME`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | Seed only (non-production) | — | Development seed admin credentials. Production seeding skips admin creation even if these are set. |
 
-### Demo Accounts
+### Seed Accounts
 
-`npm run seed` is idempotent: it creates demo users if missing and inserts sample jobs only when the demo employer has no jobs yet. It refuses to run with `NODE_ENV=production` unless `--force` is passed (`npm run seed -- --force`).
+`npm run seed` is idempotent: it creates seed users if missing and inserts sample jobs only when the demo employer has no jobs yet. Seed credentials are **not stored in source code**; set the `SEED_EMPLOYER_*`, `SEED_APPLICANT_*`, and (outside production) `SEED_ADMIN_*` variables in `.env` or the environment before running it. See `.env.example` for all variable names.
 
-| Role | Email | Password |
-| --- | --- | --- |
-| Job seeker | `applicant@jobhunt.com` | `123456` |
-| Employer | `employer@jobhunt.com` | `123456` |
-| Admin | `admin@jobhunt.com` | `123456` |
-
-**Change these passwords or remove the demo accounts before exposing the app publicly.** The seeded applicant has no resume; upload one from **Applicant Dashboard → Profile** before applying.
+- Seeded accounts are created with `emailVerified: true` so they can log in immediately.
+- `npm run seed` refuses to run with `NODE_ENV=production` unless `--force` is passed (`npm run seed -- --force`).
+- Production seeding intentionally skips admin creation. Create production admin accounts through a controlled operator process; never reuse local/demo credentials.
+- The seeded applicant has no resume; upload one from **Applicant Dashboard → Profile** before applying.
+- Do not commit a `.env` containing real seed credentials.
 
 ### Available Scripts
 
@@ -298,7 +325,7 @@ Copy `.env.example` to `.env` and adjust values. **Never commit real secrets to 
 | --- | --- | --- |
 | `npm start` | `node server/server.js` | Start the server. |
 | `npm run dev` | `node --watch server/server.js` | Start and restart on file changes. |
-| `npm run seed` | `node server/seed.js` | Insert demo accounts and sample jobs. |
+| `npm run seed` | `node server/seed.js` | Insert environment-configured seed accounts and sample jobs. |
 | `npm test` | `node --test tests/api.test.js` | Run API integration tests against an in-memory MongoDB. |
 | `npm run test:e2e` | `playwright test` | Run browser E2E tests against an isolated seeded server. |
 | `npm run test:all` | `npm test && npm run test:e2e` | Run both test suites sequentially. |
@@ -315,7 +342,7 @@ The complete endpoint reference — request bodies, query parameters, response s
 - **Response format:** JSON (except resume upload `multipart/form-data` and resume download file stream).
 - **Health check:** `GET /api/health`
 
-Endpoint groups: auth, users & resumes, jobs, applications, saved jobs, notifications, dashboards, newsletter, admin, and health. See [API_DOCUMENTATION.md](API_DOCUMENTATION.md) for details.
+Endpoint groups: auth (including email verification, resend verification, forgot password, and reset password), users & resumes, jobs, applications, saved jobs, notifications, dashboards, newsletter, admin, and health. See [API_DOCUMENTATION.md](API_DOCUMENTATION.md) for details.
 
 ---
 
@@ -329,8 +356,9 @@ npm run test:e2e   # Playwright browser tests
 npm run test:all   # Both suites
 ```
 
-- **`tests/api.test.js`** uses Node's built-in test runner with `supertest` and `mongodb-memory-server`. It covers health, static-file exposure, validation, auth and role rules, resumes, jobs, applications, saved jobs, recommendations, dashboards, newsletter, admin moderation, reports, and audit logging.
-- **`tests/e2e/app.spec.js`** drives the real UI with Playwright. `playwright.config.js` starts `tests/e2e/e2e-server.js` with an in-memory MongoDB, seeded data, a temporary upload directory, and a local server on `http://127.0.0.1:5077` (override with `E2E_PORT`). It covers guest browsing, auth redirects, applicant workflows, employer job/application management, notifications, and admin moderation.
+- **`tests/api.test.js`** uses Node's built-in test runner with `supertest` and `mongodb-memory-server`. It covers health, static-file exposure, validation, auth (including verification, resend/expiry, delivery failure handling, forgot/reset password, and email-change re-verification), role rules, local and Cloudinary-adapter resumes, jobs, applications, saved jobs, recommendations, dashboards, newsletter, admin moderation, reports, audit logging, and environment-driven seed behavior.
+- **`tests/e2e/app.spec.js`** drives the real UI with Playwright. `playwright.config.js` starts `tests/e2e/e2e-server.js` with an in-memory MongoDB, environment-seeded data, a temporary upload directory, an in-memory email outbox, and a local server on `http://127.0.0.1:5077` (override with `E2E_PORT`). It covers guest browsing, auth redirects, registration + email verification, password reset, applicant workflows, employer job/application management, notifications, and admin moderation.
+- The API tests and E2E server use `EMAIL_PROVIDER=memory`; captured test emails are exposed only by a test-only route that is not mounted when `NODE_ENV` is not `test`.
 - On Windows with Google Chrome installed, E2E tests use Chrome automatically. On other platforms or CI, install Playwright's browser once: `npx playwright install chromium`.
 - `.github/workflows/ci.yml` runs on pushes to `main`/`master` and pull requests: `npm ci`, `npm test`, `npx playwright install --with-deps chromium`, `npm run test:e2e`, and uploads Playwright artifacts on failure.
 
@@ -358,14 +386,14 @@ Browser
 
 Deploy the backend from the repository root. `render.yaml` is included as a Render Blueprint.
 
-- **Option A — Blueprint:** Render Dashboard → **New +** → **Blueprint** → select the repository → enter `MONGODB_URI` when prompted.
+- **Option A — Blueprint:** Render Dashboard → **New +** → **Blueprint** → select the repository → enter the `sync: false` values when prompted (`MONGODB_URI`, `RESEND_API_KEY`, `EMAIL_FROM`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`).
 - **Option B — Manual Web Service:**
   - Runtime: **Node**
   - Build command: `npm ci --omit=dev`
   - Start command: `npm start`
   - Health check path: `/api/health`
 
-Configure these environment variables on Render:
+Configure these environment variables on Render (and redeploy after changing them):
 
 | Variable | Value |
 | --- | --- |
@@ -374,11 +402,25 @@ Configure these environment variables on Render:
 | `JWT_SECRET` | A long random secret (Render Blueprint generates one automatically) |
 | `JWT_EXPIRES_IN` | `7d` |
 | `CLIENT_ORIGINS` | `https://job-hunt-project-rust.vercel.app` (comma-separate additional origins if needed) |
+| `APP_BASE_URL` | `https://job-hunt-project-rust.vercel.app` (used in email links) |
+| `EMAIL_PROVIDER` | `resend` |
+| `RESEND_API_KEY` | Resend API key (secret) |
+| `EMAIL_FROM` | Verified sender address/domain in Resend |
+| `EMAIL_VERIFICATION_TTL_MINUTES` | `1440` |
+| `PASSWORD_RESET_TTL_MINUTES` | `60` |
+| `RESUME_STORAGE` | `cloudinary` |
+| `CLOUDINARY_CLOUD_NAME` | Cloudinary cloud name |
+| `CLOUDINARY_API_KEY` | Cloudinary API key (secret) |
+| `CLOUDINARY_API_SECRET` | Cloudinary API secret (secret) |
+| `CLOUDINARY_FOLDER` | `jobhunt/resumes` |
 | `MAX_RESUME_SIZE_MB` | `5` |
 | `BCRYPT_ROUNDS` | `10` |
 
 - Do not set `PORT`; Render provides it automatically.
-- **Resume uploads:** Render's default filesystem is ephemeral, so uploaded resumes disappear on redeploy/restart. Attach a Render persistent disk (paid) and set `UPLOAD_DIR` to its mount path, or replace local disk storage with object storage before relying on resumes in production.
+- **Email delivery:** `EMAIL_PROVIDER=resend` requires `RESEND_API_KEY` and `EMAIL_FROM` in production or the server refuses to start. Verify a sender/domain in Resend before relying on verification and reset emails.
+- **Resume uploads:** `RESUME_STORAGE` defaults to `cloudinary` in production and requires all three Cloudinary credentials. Resumes are uploaded as authenticated raw assets, and the backend streams downloads through signed Cloudinary URLs. This removes the Render free-tier ephemeral-disk dependency. If you explicitly choose `RESUME_STORAGE=local` instead, attach a persistent disk and set `UPLOAD_DIR`.
+- Updating `render.yaml` alone does not update an already-created Render service; set the new variables in **Render Dashboard → Environment** and trigger a redeploy.
+- **Admin account:** production seed runs skip admin creation. Create the production admin through a controlled process/database operation, not from shared demo credentials.
 
 #### 3. Vercel (Frontend)
 
@@ -403,18 +445,19 @@ The included `Dockerfile` builds a small production image (Node 20 Alpine, non-r
 
 ```bash
 JWT_SECRET="<long-random-secret>" docker compose up -d --build
-docker compose exec app node server/seed.js --force   # optional demo data
+docker compose exec app node server/seed.js --force   # optional; requires SEED_* env vars
 ```
 
 - App: <http://localhost:5000>
-- Resumes: `resume-uploads` volume at `/app/uploads/resumes`
+- Email: Docker Compose defaults to `EMAIL_PROVIDER=console` (links printed in `docker compose logs -f app`); configure Resend variables for real delivery.
+- Resumes: `resume-uploads` volume at `/app/uploads/resumes` with `RESUME_STORAGE=local` by default; configure Cloudinary variables to switch.
 - MongoDB data: `mongo-data` volume
-- Put a TLS-terminating reverse proxy (Nginx, Caddy, Traefik) in front of port 5000 for public deployments, and use a strong `JWT_SECRET`.
+- Put a TLS-terminating reverse proxy (Nginx, Caddy, Traefik) in front of port 5000 for public deployments, set a strong `JWT_SECRET`, and replace console email/local storage with Resend and Cloudinary (or another durable sender/storage) before real usage.
 - To use Atlas instead of the bundled MongoDB container, remove the `mongo` service and point `MONGODB_URI` at Atlas.
 
 ### Single-Service Deployment
 
-You can also deploy the whole app (API + static frontend) as one Node service on Render or another host, without a separate Vercel frontend. In that case `CLIENT_ORIGINS` can be left empty because the frontend and API share the same origin. Use the same build/start commands and environment variables described above. The split Vercel + Render architecture remains the primary production setup for this repository.
+You can also deploy the whole app (API + static frontend) as one Node service on Render or another host, without a separate Vercel frontend. In that case `CLIENT_ORIGINS` can be left empty because the frontend and API share the same origin, but `APP_BASE_URL` must still match the public URL. Use the same build/start commands and environment variables described above. The split Vercel + Render architecture remains the primary production setup for this repository.
 
 ### Production Checklist
 
@@ -422,8 +465,10 @@ You can also deploy the whole app (API + static frontend) as one Node service on
 - [ ] `MONGODB_URI` points to an Atlas database with authentication enabled and backups configured.
 - [ ] `NODE_ENV=production` and HTTPS enabled.
 - [ ] `CLIENT_ORIGINS` includes the deployed Vercel origin (and any custom frontend domain).
-- [ ] `UPLOAD_DIR` points to persistent storage, or the storage layer is replaced with object storage.
-- [ ] Demo accounts removed or their passwords changed.
+- [ ] `APP_BASE_URL` points to the deployed frontend URL.
+- [ ] Resend sender/domain verified; `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, and `EMAIL_FROM` set on Render.
+- [ ] Cloudinary credentials set and `RESUME_STORAGE=cloudinary`; perform a real upload, download, and delete check after deployment.
+- [ ] No `SEED_*` credentials committed or reused in production; production admin created through a controlled process.
 - [ ] `npm run test:all` passes locally or in CI.
 - [ ] Platform health check configured to `/api/health`.
 - [ ] Rate limits reviewed for expected traffic.
@@ -433,30 +478,33 @@ You can also deploy the whole app (API + static frontend) as one Node service on
 
 ## Security
 
-- **Passwords** are hashed with bcrypt (`bcryptjs`) using `BCRYPT_ROUNDS` (default 10) and never returned by the API. Password length is capped at 72 characters.
+- **Passwords** are hashed with bcrypt (`bcryptjs`) using `BCRYPT_ROUNDS` (default 10) and never returned by the API. Password length is capped at 72 characters. Password reset hashing is atomic with token consumption.
+- **Email verification and reset tokens** are 32-byte cryptographically random values sent only by email. Only SHA-256 hashes are stored in MongoDB with expiry timestamps; tokens are single-use, new requests invalidate older tokens, and reset success invalidates existing sessions via `tokenVersion`.
+- **Account enumeration protection:** forgot-password and resend-verification return generic responses for known and unknown email addresses. Delivery failures are logged server-side without exposing account existence.
+- **Unverified accounts** cannot log in or use protected endpoints (`403` with `code: "EMAIL_NOT_VERIFIED"`). Changing an account email requires verifying the new address.
 - **JWT authentication** uses signed tokens with an expiry (`JWT_EXPIRES_IN`) containing user id, role, and token version. `protect` reloads the user on every request, so deleted users or changed roles take effect immediately.
 - **Logout invalidation** increments `tokenVersion`; previously issued tokens are rejected immediately.
 - **Role authorization** is enforced on protected routes (`authorize(ROLES.*)`), and ownership checks prevent employers from editing/deleting other employers' jobs or updating unrelated applications.
 - **Validation and data integrity** run through `express-validator` and Mongoose constraints/unique indexes (unique emails, one application per job/applicant, one saved job per user/job).
 - **CSP and headers:** Helmet is enabled with `script-src 'self'`, `style-src 'self'`, no inline event handlers or inline styles, `frame-ancestors 'none'`, and `object-src 'none'`. Frontend interactions use external JS files and `addEventListener`; keep inline scripts/styles out of HTML.
 - **CORS:** only the same origin and origins listed in `CLIENT_ORIGINS` are allowed, plus localhost origins in non-production when `CLIENT_ORIGINS` is empty.
-- **File uploads:** resume type is allow-listed by extension and MIME, size is limited, filenames are randomized, and files are never publicly served. Resume responses set `X-Content-Type-Options: nosniff`, `Cache-Control: private, no-store`, and `Content-Disposition: inline`.
-- **Rate limiting:** 600 requests / 15 min per IP for `/api`, and 50 requests / 15 min per IP for auth login/register routes.
-- **Input escaping:** frontend rendering uses `escapeHtml` for user-supplied content inserted into HTML templates.
-- **Static file exposure:** only `public/` is served statically; server source, `.env`, uploads, and tests are not reachable.
+- **File uploads:** resume type is allow-listed by extension and MIME, size is limited, filenames are randomized, and files are never publicly served. Local files stay outside `public/`; Cloudinary assets use authenticated storage and backend-proxied signed downloads. Resume responses set `X-Content-Type-Options: nosniff`, `Cache-Control: private, no-store`, and `Content-Disposition: inline`.
+- **Rate limiting:** 600 requests / 15 min per IP for `/api`, and 50 requests / 15 min per IP for all `/api/auth/*` routes (including login, register, verification, resend, forgot, and reset).
+- **Input escaping:** frontend rendering uses `escapeHtml` for user-supplied content inserted into HTML templates; email templates HTML-escape names and URLs.
+- **Static file exposure:** only `public/` is served statically; server source, `.env`, uploads, and tests are not reachable. The test-only email outbox route is mounted only when `NODE_ENV=test`.
 - **Token storage trade-off:** the frontend stores the JWT in `localStorage` to keep the vanilla JS architecture simple. For higher-assurance deployments, consider `httpOnly`, `Secure`, `SameSite` cookies with CSRF protection and refresh-token rotation.
 
 ---
 
 ## Known Limitations
 
-- No email verification, password reset, or change-password flow yet.
-- No cover-letter input in the UI (the API accepts an optional `coverLetter`, and the employer profile modal displays it when present).
+- Cover-letter input is not exposed in the UI yet (the API accepts an optional `coverLetter`, and the employer profile modal displays it when present).
 - The employer applications job filter loads up to the 50 most recent jobs (`limit=50` API cap); employers with more than 50 jobs would need a searchable job filter or dedicated endpoint.
-- File storage is local disk by default; ephemeral production filesystems require a persistent volume or object-storage adapter.
+- Production resume storage defaults to Cloudinary and requires real credentials and a live upload/download/delete verification; the repository tests cover the provider boundary with a mocked Cloudinary adapter.
+- Cloudinary/Resend live delivery cannot be verified without project credentials; email content and token flows are covered with the in-memory test provider.
 - Recommendations are skill-keyword based (normalized keyword matching and scoring), not semantic/ML-based.
-- Notifications are in-app only; email and push delivery are not implemented.
-- Seed credentials are intentionally simple and must be changed or removed before public deployment.
+- In-app notifications exist for application events; transactional emails currently cover account verification and password reset only. Email notifications for applications, status changes, interviews, and recruiter updates are not implemented yet.
+- Local Docker quick start defaults to console email and local disk storage; configure Resend and Cloudinary (or equivalent) before using it for real public traffic.
 - Legacy files `public/Applicant-dashboard.css` and `public/employer-dashboard.css` remain in the repository for reference but are not linked by current pages.
 
 ---
@@ -465,6 +513,7 @@ You can also deploy the whole app (API + static frontend) as one Node service on
 
 > These features are **planned and not implemented yet**. The current application uses keyword/skill-based recommendations and has no AI-powered features.
 
+- **Email notifications:** application submitted, application status changes, interview invitations, and recruiter updates (registration/verification/reset emails are implemented).
 - **AI resume analysis:** parse resumes to extract skills, summarize candidate strengths, and suggest profile improvements.
 - **Semantic job recommendations:** replace keyword matching with embedding-based semantic matching between candidate profiles and job descriptions.
 - **AI career assistant:** conversational guidance for job seekers on roles, skill gaps, and application preparation.

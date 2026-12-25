@@ -1,8 +1,9 @@
 class ApiError extends Error {
-  constructor(statusCode, message, errors) {
+  constructor(statusCode, message, errors, code) {
     super(message);
     this.statusCode = statusCode;
     this.errors = errors;
+    this.code = code;
     this.isOperational = true;
     Error.captureStackTrace(this, this.constructor);
   }
@@ -15,8 +16,8 @@ class ApiError extends Error {
     return new ApiError(401, message);
   }
 
-  static forbidden(message = "You do not have permission to perform this action.") {
-    return new ApiError(403, message);
+  static forbidden(message = "You do not have permission to perform this action.", code) {
+    return new ApiError(403, message, undefined, code);
   }
 
   static notFound(message = "Resource not found.") {

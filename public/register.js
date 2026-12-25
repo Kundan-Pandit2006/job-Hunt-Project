@@ -84,7 +84,11 @@
         password: password.value,
         role: selectedRole ? selectedRole.value : "applicant"
       });
-      window.location.href = JobPortalStore.getDashboardPath(data.user);
+      const params = new URLSearchParams({
+        email,
+        sent: data && data.emailSent === false ? "0" : "1"
+      });
+      window.location.href = `verify-email.html?${params.toString()}`;
     } catch (error) {
       submitting = false;
       JobPortalUI.setButtonBusy(submitBtn, false);

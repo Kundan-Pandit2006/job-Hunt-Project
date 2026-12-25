@@ -22,3 +22,25 @@ services:
         value: "10"
       - key: CLIENT_ORIGINS
         value: https://job-hunt-project-rust.vercel.app
+      - key: APP_BASE_URL
+        value: https://job-hunt-project-rust.vercel.app
+      - key: EMAIL_PROVIDER
+        value: resend
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_VERIFICATION_TTL_MINUTES
+        value: "1440"
+      - key: PASSWORD_RESET_TTL_MINUTES
+        value: "60"
+      - key: RESUME_STORAGE
+        value: cloudinary
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: CLOUDINARY_FOLDER
+        value: jobhunt/resumes

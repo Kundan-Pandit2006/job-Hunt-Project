@@ -1,5 +1,3 @@
-const fs = require("fs");
-const path = require("path");
 const User = require("../models/User");
 const Job = require("../models/Job");
 const Application = require("../models/Application");
@@ -9,8 +7,8 @@ const NewsletterSubscriber = require("../models/NewsletterSubscriber");
 const Report = require("../models/Report");
 const AuditLog = require("../models/AuditLog");
 const ApiError = require("../utils/ApiError");
-const { config } = require("../config/env");
 const { getPagination, buildPagination, escapeRegex } = require("../utils/pagination");
+const resumeStorage = require("../services/resumeStorage");
 const {
   serializeUser,
   serializeJob,
@@ -64,17 +62,6 @@ async function logAudit(req, action, targetType, targetId, description) {
     });
   } catch (error) {
     console.error("[audit log]", error.message);
-  }
-}
-
-async function removeResumeQuietly(fileName) {
-  if (!fileName) return;
-  try {
-    await fs.promises.unlink(path.join(config.uploadDir, path.basename(fileName)));
-  } catch (error) {
-    if (error.code !== "ENOENT") {
-      console.error("[admin resume cleanup]", error.message);
-    }
   }
 }
 
@@ -385,8 +372,8 @@ async function deleteUser(req, res) {
     }
   }
 
-  if (target.resume && target.resume.fileName) {
-    await removeResumeQuietly(target.resume.fileName);
+  if (resumeStorage.hasResume(target.resume)) {
+    await resumeStorage.deleteResume(target.resume);
   }
 
   await User.deleteOne({ _id: target._id });

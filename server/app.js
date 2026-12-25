@@ -17,6 +17,7 @@ const notificationRoutes = require("./routes/notificationRoutes");
 const dashboardRoutes = require("./routes/dashboardRoutes");
 const newsletterRoutes = require("./routes/newsletterRoutes");
 const adminRoutes = require("./routes/adminRoutes");
+const testRoutes = require("./routes/testRoutes");
 
 const app = express();
 
@@ -92,6 +93,9 @@ app.use("/api/notifications", notificationRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/newsletter", newsletterRoutes);
 app.use("/api/admin", adminRoutes);
+if (config.env === "test") {
+  app.use("/api/__test__", testRoutes);
+}
 
 // Static frontend (kept in ./public so server code and .env are never exposed)
 app.use(

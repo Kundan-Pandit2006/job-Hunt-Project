@@ -1,0 +1,54 @@
+/* Shared additions for the authentication support pages (forgot/reset/verify). */
+.login-card .auth-message {
+  display: none;
+  margin: 0 0 18px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: left;
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}
+
+.login-card .auth-message.success {
+  color: #86efac;
+  background: rgba(34, 197, 94, 0.12);
+  border-color: rgba(34, 197, 94, 0.35);
+}
+
+.login-card .auth-message.error {
+  display: block;
+}
+
+.login-card .auth-message.success {
+  display: block;
+}
+
+.login-card .form-hint {
+  margin-top: 8px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #9ca3af;
+}
+
+.login-card .login-btn[disabled] {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.login-card .auth-link-row {
+  margin-top: 18px;
+  text-align: center;
+  font-size: 14px;
+}
+
+.login-card .auth-link-row a {
+  color: #fbbf24;
+  text-decoration: none;
+}
+
+.login-card .auth-link-row a:hover {
+  text-decoration: underline;
+}

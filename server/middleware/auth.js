@@ -47,6 +47,15 @@ async function protect(req, res, next) {
       return next(ApiError.forbidden("Your account has been blocked. Please contact support."));
     }
 
+    if (user.emailVerified === false) {
+      return next(
+        ApiError.forbidden(
+          "Please verify your email address to continue.",
+          "EMAIL_NOT_VERIFIED"
+        )
+      );
+    }
+
     req.user = user;
     return next();
   } catch (error) {
@@ -63,7 +72,7 @@ async function optionalAuth(req, res, next) {
     const token = extractBearerToken(req);
     if (token) {
       const user = await userFromToken(token);
-      if (user) req.user = user;
+      if (user && !user.blocked && user.emailVerified !== false) req.user = user;
     }
   } catch (error) {
     // Ignore optional auth failures and continue as a guest.

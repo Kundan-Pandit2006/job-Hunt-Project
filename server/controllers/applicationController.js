@@ -5,6 +5,7 @@ const Notification = require("../models/Notification");
 const ApiError = require("../utils/ApiError");
 const { getPagination, buildPagination } = require("../utils/pagination");
 const { serializeApplication, effectiveJobStatus } = require("../utils/serializers");
+const { hasResume } = require("../services/resumeStorage");
 const { APPLICATION_STATUSES, NOTIFICATION_TYPES } = require("../constants");
 
 async function notifySafely(payload) {
@@ -23,7 +24,7 @@ async function applyToJob(req, res) {
     throw ApiError.badRequest("This job is no longer accepting applications.");
   }
 
-  if (!req.user.resume || !req.user.resume.fileName) {
+  if (!hasResume(req.user.resume)) {
     throw ApiError.badRequest("Please upload a resume in your profile before applying.");
   }
 

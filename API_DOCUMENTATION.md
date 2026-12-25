@@ -38,7 +38,9 @@ Complete REST API reference for the JobHunt backend. For setup, deployment, and 
   }
   ```
 
-  `errors` is included for validation failures.
+  `errors` is included for validation failures. Auth/account state errors may also include a machine-readable `code`, for example `EMAIL_NOT_VERIFIED`.
+
+- Protected endpoints require a verified account. An unverified account token receives `403` with `code: "EMAIL_NOT_VERIFIED"`.
 
 - Pagination responses include:
 
@@ -57,7 +59,7 @@ Complete REST API reference for the JobHunt backend. For setup, deployment, and 
 
 - `page` defaults to `1`; `limit` defaults to `6` for jobs/saved jobs and `10` for applications/notifications; maximum `limit` is `50`.
 - Invalid MongoDB IDs return `400`.
-- Rate limits: 600 requests / 15 min per IP for `/api`, 50 requests / 15 min per IP for `/api/auth/login` and `/api/auth/register`.
+- Rate limits: 600 requests / 15 min per IP for `/api`, 50 requests / 15 min per IP for all `/api/auth/*` routes (login, register, verification, resend, forgot, and reset).
 
 ---
 
@@ -65,12 +67,18 @@ Complete REST API reference for the JobHunt backend. For setup, deployment, and 
 
 | Method | Endpoint | Auth | Body | Description |
 | --- | --- | --- | --- | --- |
-| `POST` | `/api/auth/register` | Public | `{ name, email, password, role? }` | Create an account. `name` 2–80 chars, valid email, `password` 6–72 chars, `role` is `applicant` (default) or `employer`. Returns `201` with `{ token, user }`. |
-| `POST` | `/api/auth/login` | Public | `{ email, password }` | Returns `{ token, user }`. Invalid credentials return `401`. |
-| `GET` | `/api/auth/me` | Any user | — | Returns `{ user }` for the current token. |
-| `POST` | `/api/auth/logout` | Any user | — | Increments `tokenVersion`, invalidating all existing tokens for the user. Returns `{ message }`. |
+| `POST` | `/api/auth/register` | Public | `{ name, email, password, role? }` | Create an unverified account and send a time-limited verification email. `name` 2–80 chars, valid email, `password` 6–72 chars, `role` is `applicant` (default) or `employer`. Returns `201` with `{ requiresVerification: true, emailSent, user }` — no JWT is issued until verification. Returns `409` if the email already exists. |
+| `POST` | `/api/auth/verify-email` | Public | `{ token }` | Verify an email with the single-use token from the verification link. Returns `200` on success; invalid, expired, or already-used tokens return `400`. |
+| `POST` | `/api/auth/resend-verification` | Public | `{ email }` | Request a new verification email. Always returns the same generic `200` message whether the account exists, is already verified, or does not exist. A new token invalidates the previous verification token. |
+| `POST` | `/api/auth/login` | Public | `{ email, password }` | Returns `{ token, user }` for verified, unblocked accounts. Invalid credentials return `401`. Unverified accounts return `403` with `code: "EMAIL_NOT_VERIFIED"`. |
+| `POST` | `/api/auth/forgot-password` | Public | `{ email }` | Send a time-limited password-reset email if the account exists. Always returns the same generic `200` message for known and unknown emails (no account enumeration). |
+| `POST` | `/api/auth/reset-password` | Public | `{ token, password }` | Reset the password using the single-use emailed token. `password` is 6–72 chars. On success: bcrypt-hash the new password, mark email verified, clear reset/verification tokens, and increment `tokenVersion` (invalidating existing sessions). Invalid, expired, or reused tokens return `400`; validation errors return `422`. |
+| `GET` | `/api/auth/me` | Verified user | — | Returns `{ user }` for the current token. Unverified accounts receive `403` with `code: "EMAIL_NOT_VERIFIED"`. |
+| `POST` | `/api/auth/logout` | Verified user | — | Increments `tokenVersion`, invalidating all existing tokens for the user. Returns `{ message }`. |
 
-User object shape (passwords and internal file paths are never returned):
+Email delivery: verification and reset links are sent through Resend in production (`EMAIL_PROVIDER=resend`), printed to the server terminal with `EMAIL_PROVIDER=console` in local development/Docker, or captured in memory in tests. If delivery fails, registration/reset requests still return their normal response and `emailSent` is `false` for registration; the user can request a resend after the mail configuration is fixed.
+
+User object shape (passwords, token hashes, storage credentials, and internal file paths are never returned):
 
 ```json
 {
@@ -92,12 +100,13 @@ User object shape (passwords and internal file paths are never returned):
     "size": 12345,
     "uploadedAt": "2026-01-01T00:00:00.000Z"
   },
+  "emailVerified": true,
   "createdAt": "...",
   "updatedAt": "..."
 }
 ```
 
-`resume` is `null` when no resume is uploaded.
+`resume` is `null` when no resume is uploaded. Resumes are stored on local disk when `RESUME_STORAGE=local` (development) or as Cloudinary authenticated assets when `RESUME_STORAGE=cloudinary` (production default); MongoDB stores the storage metadata, public ID, and URL, while the API exposes only safe display metadata.
 
 ---
 
@@ -106,11 +115,11 @@ User object shape (passwords and internal file paths are never returned):
 | Method | Endpoint | Auth | Body | Description |
 | --- | --- | --- | --- | --- |
 | `GET` | `/api/users/me` | Any user | — | Returns the current user. |
-| `PUT` / `PATCH` | `/api/users/me` | Any user | Profile fields | Update own profile. All fields optional: `name`, `email`, `title`, `location`, `phone`, `website`, `bio`, plus `experience` and `skills` for applicants, `companyName` for employers. `skills` accepts a comma/newline/semicolon separated string or an array. `website` must be empty or start with `http://`/`https://`. Returns `{ message, user }`. |
-| `POST` | `/api/users/me/resume` | Applicant | `multipart/form-data` with field `resume` | Upload or replace resume. Returns `201` with `{ message, user }`. |
-| `DELETE` | `/api/users/me/resume` | Applicant | — | Remove the current resume. Returns `{ message, user }`. |
-| `GET` | `/api/users/:id` | Any user (restricted) | — | View a profile. Users can view themselves; employers can only view applicants who applied to their jobs. Returns `{ user }`. |
-| `GET` | `/api/users/:id/resume` | Any user (restricted) | — | Stream the resume inline. Same access rules as above. |
+| `PUT` / `PATCH` | `/api/users/me` | Verified user | Profile fields | Update own profile. All fields optional: `name`, `email`, `title`, `location`, `phone`, `website`, `bio`, plus `experience` and `skills` for applicants, `companyName` for employers. `skills` accepts a comma/newline/semicolon separated string or an array. `website` must be empty or start with `http://`/`https://`. Changing `email` sets `emailVerified: false`, sends a verification email to the new address, and requires verification before protected routes can be used again. Returns `{ message, user }`. |
+| `POST` | `/api/users/me/resume` | Verified applicant | `multipart/form-data` with field `resume` | Upload or replace resume (PDF/DOC/DOCX, `MAX_RESUME_SIZE_MB` limit). Returns `201` with `{ message, user }`. |
+| `DELETE` | `/api/users/me/resume` | Verified applicant | — | Remove the current resume and its stored file/asset. Returns `{ message, user }`. |
+| `GET` | `/api/users/:id` | Verified user (restricted) | — | View a profile. Users can view themselves; employers can only view applicants who applied to their jobs. Returns `{ user }`. |
+| `GET` | `/api/users/:id/resume` | Verified user (restricted) | — | Stream the resume inline. Same access rules as above. Local files are read from disk; Cloudinary assets are fetched through a short-lived signed URL server-side. |
 
 ---
 

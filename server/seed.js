@@ -3,6 +3,9 @@
  * Safe to run multiple times: existing users are kept and sample jobs are only
  * inserted when the demo employer has no jobs yet.
  *
+ * Seed account names, emails, and passwords are read from SEED_* environment
+ * variables (see .env.example). No default credentials are stored in source.
+ *
  * Usage: npm run seed  (add -- --force to allow running with NODE_ENV=production)
  */
 const mongoose = require("mongoose");
@@ -13,6 +16,33 @@ const Job = require("./models/Job");
 const { parseSalary } = require("./utils/salary");
 const { parseSkills } = require("./utils/skills");
 const { defaultDeadline } = require("./utils/dates");
+
+function requireSeedEnv(name) {
+  const value = String(process.env[name] || "").trim();
+  if (!value) {
+    throw new Error(
+      `Missing ${name}. Set the SEED_* account variables in your environment or .env before seeding (see .env.example).`
+    );
+  }
+  return value;
+}
+
+function buildSeedAccount(prefix, role, defaults) {
+  const password = requireSeedEnv(`SEED_${prefix}_PASSWORD`);
+  if (config.env === "production" && password.length < 12) {
+    throw new Error(`SEED_${prefix}_PASSWORD must be at least 12 characters in production.`);
+  }
+
+  return {
+    ...defaults,
+    name: requireSeedEnv(`SEED_${prefix}_NAME`),
+    email: requireSeedEnv(`SEED_${prefix}_EMAIL`).toLowerCase(),
+    password,
+    role,
+    // Seeded accounts are controlled by the operator and are ready to use.
+    emailVerified: true
+  };
+}
 
 async function ensureUser(data, log) {
   const existing = await User.findOne({ email: data.email });
@@ -30,49 +60,41 @@ async function ensureUser(data, log) {
  * Expects an already-open Mongoose connection.
  */
 async function seedDemoData({ log = console.log } = {}) {
-  const employer = await ensureUser(
-    {
-      name: "Priya Sharma",
-      email: "employer@jobhunt.com",
-      password: "123456",
-      role: "employer",
-      companyName: "NextGen Labs",
-      title: "Hiring Manager",
-      location: "Bangalore",
-      phone: "+91 98765 43210",
-      website: "https://nextgenlabs.example",
-      bio: "Scaling product and engineering teams across web and data roles."
-    },
-    log
-  );
+  const employerData = buildSeedAccount("EMPLOYER", "employer", {
+    companyName: "NextGen Labs",
+    title: "Hiring Manager",
+    location: "Bangalore",
+    phone: "+91 98765 43210",
+    website: "https://nextgenlabs.example",
+    bio: "Scaling product and engineering teams across web and data roles."
+  });
 
-  const applicant = await ensureUser(
-    {
-      name: "Rohit Kumar",
-      email: "applicant@jobhunt.com",
-      password: "123456",
-      role: "applicant",
-      title: "Frontend Developer",
-      location: "Pune",
-      phone: "+91 91234 56789",
-      experience: "2 years",
-      skills: ["HTML", "CSS", "JavaScript", "React", "Node.js"],
-      bio: "Frontend developer focused on accessible product interfaces and performance."
-    },
-    log
-  );
+  const applicantData = buildSeedAccount("APPLICANT", "applicant", {
+    title: "Frontend Developer",
+    location: "Pune",
+    phone: "+91 91234 56789",
+    experience: "2 years",
+    skills: ["HTML", "CSS", "JavaScript", "React", "Node.js"],
+    bio: "Frontend developer focused on accessible product interfaces and performance."
+  });
 
-  const admin = await ensureUser(
-    {
-      name: "Platform Admin",
-      email: "admin@jobhunt.com",
-      password: "123456",
-      role: "admin",
-      title: "Administrator",
-      location: "Remote"
-    },
-    log
-  );
+  // Admin seeding is intentionally disabled in production. Create production
+  // admins through a controlled operator process, never from default creds.
+  const adminData =
+    config.env === "production"
+      ? null
+      : buildSeedAccount("ADMIN", "admin", {
+          title: "Administrator",
+          location: "Remote"
+        });
+
+  const employer = await ensureUser(employerData, log);
+  const applicant = await ensureUser(applicantData, log);
+  const admin = adminData ? await ensureUser(adminData, log) : null;
+
+  if (config.env === "production") {
+    log("Skipping admin account seeding in production.");
+  }
 
   const existingJobs = await Job.countDocuments({ employer: employer._id });
   let insertedJobs = 0;
@@ -81,7 +103,7 @@ async function seedDemoData({ log = console.log } = {}) {
     const sampleJobs = [
       {
         title: "Frontend Developer",
-        companyName: "NextGen Labs",
+        companyName: employerData.companyName,
         location: "Bangalore",
         type: "Full Time",
         category: "Frontend Development",
@@ -94,7 +116,7 @@ async function seedDemoData({ log = console.log } = {}) {
       },
       {
         title: "Backend Developer",
-        companyName: "NextGen Labs",
+        companyName: employerData.companyName,
         location: "Hyderabad",
         type: "Full Time",
         category: "Backend Development",
@@ -106,7 +128,7 @@ async function seedDemoData({ log = console.log } = {}) {
       },
       {
         title: "Data Analyst Intern",
-        companyName: "NextGen Labs",
+        companyName: employerData.companyName,
         location: "Remote",
         type: "Internship",
         category: "Data Science",
@@ -135,11 +157,12 @@ async function seedDemoData({ log = console.log } = {}) {
     log("Sample jobs already exist; skipping job seeding.");
   }
 
-  log("\nDemo accounts:");
-  log("  Job seeker: applicant@jobhunt.com / 123456");
-  log("  Recruiter : employer@jobhunt.com / 123456");
-  log("  Admin     : admin@jobhunt.com / 123456");
-  log("Change these passwords before using the app publicly.");
+  log("\nSeed accounts (credentials supplied through SEED_* environment variables):");
+  log(`  Job seeker: ${applicantData.email}`);
+  log(`  Recruiter : ${employerData.email}`);
+  if (adminData) {
+    log(`  Admin     : ${adminData.email}`);
+  }
 
   return { employer, applicant, admin, insertedJobs };
 }

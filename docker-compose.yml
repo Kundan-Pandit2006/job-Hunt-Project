@@ -25,6 +25,28 @@ services:
       JWT_SECRET: ${JWT_SECRET:-local-docker-secret-change-me-before-deploying-0123456789}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
       CLIENT_ORIGINS: ${CLIENT_ORIGINS:-}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:5000}
+      # Docker quick start defaults to console email links (printed in logs).
+      # Set EMAIL_PROVIDER=resend plus RESEND_API_KEY/EMAIL_FROM for real delivery.
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-console}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: "${EMAIL_FROM:-JobHunt <onboarding@resend.dev>}"
+      # Local disk with the persistent resume-uploads volume; Cloudinary can be
+      # enabled with RESUME_STORAGE=cloudinary and CLOUDINARY_* variables.
+      RESUME_STORAGE: ${RESUME_STORAGE:-local}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+      CLOUDINARY_FOLDER: ${CLOUDINARY_FOLDER:-jobhunt/resumes}
+      SEED_EMPLOYER_NAME: ${SEED_EMPLOYER_NAME:-}
+      SEED_EMPLOYER_EMAIL: ${SEED_EMPLOYER_EMAIL:-}
+      SEED_EMPLOYER_PASSWORD: ${SEED_EMPLOYER_PASSWORD:-}
+      SEED_APPLICANT_NAME: ${SEED_APPLICANT_NAME:-}
+      SEED_APPLICANT_EMAIL: ${SEED_APPLICANT_EMAIL:-}
+      SEED_APPLICANT_PASSWORD: ${SEED_APPLICANT_PASSWORD:-}
+      SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
       MAX_RESUME_SIZE_MB: ${MAX_RESUME_SIZE_MB:-5}
       BCRYPT_ROUNDS: ${BCRYPT_ROUNDS:-10}
     ports:

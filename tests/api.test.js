@@ -2,6 +2,9 @@ process.env.NODE_ENV = "test";
 process.env.JWT_SECRET = "test-secret-for-jobhunt-integration-tests-0123456789";
 process.env.BCRYPT_ROUNDS = "4";
 process.env.MONGODB_URI = "mongodb://127.0.0.1:27017/jobhunt-test-placeholder";
+process.env.APP_BASE_URL = "http://localhost:5000";
+process.env.EMAIL_PROVIDER = "memory";
+process.env.RESUME_STORAGE = "local";
 
 const fs = require("fs");
 const os = require("os");
@@ -37,6 +40,12 @@ const Application = require("../server/models/Application");
 const SavedJob = require("../server/models/SavedJob");
 const Notification = require("../server/models/Notification");
 const NewsletterSubscriber = require("../server/models/NewsletterSubscriber");
+const { config } = require("../server/config/env");
+const { signToken } = require("../server/utils/token");
+const { generateToken } = require("../server/utils/secureTokens");
+const { getOutbox, clearOutbox } = require("../server/services/emailService");
+const cloudinaryProvider = require("../server/services/cloudinaryProvider");
+const { seedDemoData } = require("../server/seed");
 
 let mongo;
 
@@ -59,6 +68,7 @@ beforeEach(async () => {
   for (const file of fs.readdirSync(UPLOAD_DIR)) {
     fs.rmSync(path.join(UPLOAD_DIR, file), { force: true });
   }
+  clearOutbox();
 });
 
 const PDF_BUFFER = Buffer.from("%PDF-1.4\n% JobHunt test resume\n%%EOF\n");
@@ -67,18 +77,53 @@ async function register(payload) {
   return request(app).post("/api/auth/register").send(payload);
 }
 
+function latestEmailFor(email, subjectPart = "") {
+  const matches = getOutbox().filter(
+    (message) =>
+      String(message.to).toLowerCase() === String(email).toLowerCase() &&
+      (!subjectPart || String(message.subject).includes(subjectPart))
+  );
+  return matches[matches.length - 1];
+}
+
+function extractTokenFromEmail(email, page) {
+  assert.ok(email, "expected an email to be captured");
+  const pattern = new RegExp(`${page.replace(".", "\\.")}\\?token=([a-f0-9]+)`);
+  const match = String(email.text || "").match(pattern);
+  assert.ok(match, `expected a token link to ${page}, got:\n${email.text}`);
+  return match[1];
+}
+
+async function verifyRegisteredEmail(email) {
+  const mail = latestEmailFor(email, "Verify");
+  const token = extractTokenFromEmail(mail, "verify-email.html");
+  const res = await request(app).post("/api/auth/verify-email").send({ token });
+  assert.equal(res.status, 200, `email verification failed: ${JSON.stringify(res.body)}`);
+  return token;
+}
+
+async function loginAccount(email, password) {
+  return request(app).post("/api/auth/login").send({ email, password });
+}
+
 async function makeAccount(overrides = {}) {
-  const email = overrides.email || `user-${Date.now()}-${Math.random().toString(16).slice(2)}@test.com`;
+  const email = (overrides.email || `user-${Date.now()}-${Math.random().toString(16).slice(2)}@test.com`).toLowerCase();
   const payload = {
     name: overrides.name || "Test User",
     email,
     password: overrides.password || "secret123",
     role: overrides.role || "applicant",
-    ...overrides
+    ...overrides,
+    email
   };
   const res = await register(payload);
   assert.equal(res.status, 201, `register failed: ${JSON.stringify(res.body)}`);
-  return { token: res.body.token, user: res.body.user, email, password: payload.password };
+  assert.equal(res.body.requiresVerification, true);
+  assert.equal(res.body.token, undefined);
+  await verifyRegisteredEmail(email);
+  const login = await loginAccount(email, payload.password);
+  assert.equal(login.status, 200, `login failed: ${JSON.stringify(login.body)}`);
+  return { token: login.body.token, user: login.body.user, email, password: payload.password };
 }
 
 function auth(token) {
@@ -162,7 +207,7 @@ test("unknown API routes return a JSON 404", async () => {
 /* Authentication                                                      */
 /* ------------------------------------------------------------------ */
 
-test("register, hash password, fetch session, and enforce role rules", async () => {
+test("register requires email verification, hashes password and enforces role rules", async () => {
   const res = await register({
     name: "  Asha Verma  ",
     email: "ASHA@Example.com",
@@ -172,17 +217,41 @@ test("register, hash password, fetch session, and enforce role rules", async () 
 
   assert.equal(res.status, 201);
   assert.equal(res.body.success, true);
-  assert.ok(res.body.token);
+  assert.equal(res.body.token, undefined);
+  assert.equal(res.body.requiresVerification, true);
+  assert.equal(res.body.emailSent, true);
   assert.equal(res.body.user.name, "Asha Verma");
   assert.equal(res.body.user.email, "asha@example.com");
   assert.equal(res.body.user.role, "applicant");
+  assert.equal(res.body.user.emailVerified, false);
   assert.equal(res.body.user.password, undefined);
   assert.equal(res.body.user.tokenVersion, undefined);
 
-  const stored = await User.findOne({ email: "asha@example.com" }).select("+password");
+  const stored = await User.findOne({ email: "asha@example.com" }).select(
+    "+password +emailVerificationTokenHash +emailVerificationExpiresAt"
+  );
   assert.notEqual(stored.password, "secret123");
   assert.match(stored.password, /^\$2[aby]\$/);
   assert.equal(await bcrypt.compare("secret123", stored.password), true);
+  assert.equal(stored.emailVerified, false);
+
+  const mail = latestEmailFor("asha@example.com", "Verify");
+  const verificationToken = extractTokenFromEmail(mail, "verify-email.html");
+  assert.ok(stored.emailVerificationTokenHash);
+  assert.notEqual(stored.emailVerificationTokenHash, verificationToken);
+  assert.ok(stored.emailVerificationExpiresAt > new Date());
+
+  // Unverified accounts cannot log in.
+  const unverifiedLogin = await loginAccount("asha@example.com", "secret123");
+  assert.equal(unverifiedLogin.status, 403);
+  assert.equal(unverifiedLogin.body.code, "EMAIL_NOT_VERIFIED");
+
+  // ...nor use a token issued directly for the unverified account.
+  const unverifiedSession = await request(app)
+    .get("/api/auth/me")
+    .set(auth(signToken(stored)));
+  assert.equal(unverifiedSession.status, 403);
+  assert.equal(unverifiedSession.body.code, "EMAIL_NOT_VERIFIED");
 
   const duplicate = await register({
     name: "Another User",
@@ -192,7 +261,29 @@ test("register, hash password, fetch session, and enforce role rules", async () 
   });
   assert.equal(duplicate.status, 409);
 
-  const me = await request(app).get("/api/auth/me").set(auth(res.body.token));
+  const verified = await request(app)
+    .post("/api/auth/verify-email")
+    .send({ token: verificationToken });
+  assert.equal(verified.status, 200);
+
+  // Verification tokens are single-use.
+  const reused = await request(app)
+    .post("/api/auth/verify-email")
+    .send({ token: verificationToken });
+  assert.equal(reused.status, 400);
+
+  const storedAfter = await User.findOne({ email: "asha@example.com" }).select(
+    "+password +emailVerificationTokenHash +emailVerificationExpiresAt"
+  );
+  assert.equal(storedAfter.emailVerified, true);
+  assert.equal(storedAfter.emailVerificationTokenHash, undefined);
+  assert.equal(storedAfter.emailVerificationExpiresAt, undefined);
+
+  const login = await loginAccount("asha@example.com", "secret123");
+  assert.equal(login.status, 200);
+  assert.ok(login.body.token);
+
+  const me = await request(app).get("/api/auth/me").set(auth(login.body.token));
   assert.equal(me.status, 200);
   assert.equal(me.body.user.email, "asha@example.com");
 
@@ -205,13 +296,13 @@ test("register, hash password, fetch session, and enforce role rules", async () 
   // Applicant cannot create jobs or access employer endpoints
   const forbiddenJob = await request(app)
     .post("/api/jobs")
-    .set(auth(res.body.token))
+    .set(auth(login.body.token))
     .send(jobPayload());
   assert.equal(forbiddenJob.status, 403);
 
   const forbiddenJobs = await request(app)
     .get("/api/jobs/employer/me")
-    .set(auth(res.body.token));
+    .set(auth(login.body.token));
   assert.equal(forbiddenJobs.status, 403);
 });
 
@@ -243,11 +334,226 @@ test("employer registration sets hiring defaults", async () => {
   assert.equal(res.body.user.role, "employer");
   assert.equal(res.body.user.companyName, "NextGen Labs");
   assert.equal(res.body.user.title, "Hiring Manager");
+  assert.equal(res.body.user.emailVerified, false);
+
+  await verifyRegisteredEmail("recruiter@example.com");
+  const login = await loginAccount("recruiter@example.com", "secret123");
+  assert.equal(login.status, 200);
 
   const forbiddenRecommendations = await request(app)
     .get("/api/jobs/recommended")
-    .set(auth(res.body.token));
+    .set(auth(login.body.token));
   assert.equal(forbiddenRecommendations.status, 403);
+});
+
+test("verification resend, expiry and email delivery failure are handled safely", async () => {
+  const email = "resend@example.com";
+  const created = await register({
+    name: "Resend User",
+    email,
+    password: "secret123"
+  });
+  assert.equal(created.status, 201);
+  assert.equal(getOutbox().filter((mail) => mail.to === email).length, 1);
+
+  const resend = await request(app).post("/api/auth/resend-verification").send({ email });
+  assert.equal(resend.status, 200);
+  assert.equal(getOutbox().filter((mail) => mail.to === email).length, 2);
+
+  const messages = getOutbox().filter((mail) => mail.to === email);
+  const firstToken = extractTokenFromEmail(messages[0], "verify-email.html");
+  const secondToken = extractTokenFromEmail(messages[1], "verify-email.html");
+  assert.notEqual(firstToken, secondToken);
+
+  // Requesting a new email invalidates the earlier token.
+  const oldTokenAttempt = await request(app)
+    .post("/api/auth/verify-email")
+    .send({ token: firstToken });
+  assert.equal(oldTokenAttempt.status, 400);
+
+  const freshTokenAttempt = await request(app)
+    .post("/api/auth/verify-email")
+    .send({ token: secondToken });
+  assert.equal(freshTokenAttempt.status, 200);
+
+  const outboxBeforeUnknown = getOutbox().length;
+  const unknown = await request(app)
+    .post("/api/auth/resend-verification")
+    .send({ email: "nobody@example.com" });
+  assert.equal(unknown.status, 200);
+  assert.equal(getOutbox().length, outboxBeforeUnknown);
+
+  const malformed = await request(app)
+    .post("/api/auth/verify-email")
+    .send({ token: "short" });
+  assert.equal(malformed.status, 422);
+
+  // Expired verification tokens are rejected.
+  const expiredEmail = "expired-verification@example.com";
+  const expiredCreate = await register({
+    name: "Expired Verify",
+    email: expiredEmail,
+    password: "secret123"
+  });
+  assert.equal(expiredCreate.status, 201);
+  const expiredToken = extractTokenFromEmail(
+    latestEmailFor(expiredEmail, "Verify"),
+    "verify-email.html"
+  );
+  await User.updateOne(
+    { email: expiredEmail },
+    { $set: { emailVerificationExpiresAt: new Date(Date.now() - 60 * 1000) } }
+  );
+  const expiredAttempt = await request(app)
+    .post("/api/auth/verify-email")
+    .send({ token: expiredToken });
+  assert.equal(expiredAttempt.status, 400);
+
+  // If email delivery fails, registration still succeeds and reports emailSent=false.
+  const previousProvider = config.emailProvider;
+  const previousKey = config.resendApiKey;
+  const previousFrom = config.emailFrom;
+  config.emailProvider = "resend";
+  config.resendApiKey = "";
+  config.emailFrom = previousFrom || "JobHunt <test@example.com>";
+  try {
+    const failedDelivery = await register({
+      name: "Delivery Failure",
+      email: "delivery-failure@example.com",
+      password: "secret123"
+    });
+    assert.equal(failedDelivery.status, 201);
+    assert.equal(failedDelivery.body.emailSent, false);
+    assert.equal(failedDelivery.body.requiresVerification, true);
+    assert.equal(failedDelivery.body.token, undefined);
+    assert.match(failedDelivery.body.message, /could not send/i);
+  } finally {
+    config.emailProvider = previousProvider;
+    config.resendApiKey = previousKey;
+    config.emailFrom = previousFrom;
+  }
+});
+
+test("forgot and reset password are generic, single-use and invalidate sessions", async () => {
+  const account = await makeAccount({ email: "reset-flow@example.com", password: "oldpassword" });
+
+  const forgot = await request(app)
+    .post("/api/auth/forgot-password")
+    .send({ email: "reset-flow@example.com" });
+  assert.equal(forgot.status, 200);
+  assert.match(forgot.body.message, /if an account/i);
+
+  const resetMail = latestEmailFor("reset-flow@example.com", "Reset");
+  const resetToken = extractTokenFromEmail(resetMail, "reset-password.html");
+  assert.ok(resetToken);
+
+  const stored = await User.findOne({ email: "reset-flow@example.com" }).select(
+    "+passwordResetTokenHash +passwordResetExpiresAt"
+  );
+  assert.ok(stored.passwordResetTokenHash);
+  assert.notEqual(stored.passwordResetTokenHash, resetToken);
+
+  // Unknown addresses receive the exact same response and no email.
+  const outboxBeforeUnknown = getOutbox().length;
+  const unknown = await request(app)
+    .post("/api/auth/forgot-password")
+    .send({ email: "unknown-reset@example.com" });
+  assert.equal(unknown.status, 200);
+  assert.equal(unknown.body.message, forgot.body.message);
+  assert.equal(getOutbox().length, outboxBeforeUnknown);
+
+  // Expired reset links are rejected.
+  await User.updateOne(
+    { email: "reset-flow@example.com" },
+    { $set: { passwordResetExpiresAt: new Date(Date.now() - 60 * 1000) } }
+  );
+  const expiredReset = await request(app)
+    .post("/api/auth/reset-password")
+    .send({ token: resetToken, password: "newpassword" });
+  assert.equal(expiredReset.status, 400);
+
+  // Request a fresh link and complete the reset.
+  const forgotAgain = await request(app)
+    .post("/api/auth/forgot-password")
+    .send({ email: "reset-flow@example.com" });
+  assert.equal(forgotAgain.status, 200);
+  const resetMails = getOutbox().filter(
+    (mail) => mail.to === "reset-flow@example.com" && mail.subject.includes("Reset")
+  );
+  const freshResetToken = extractTokenFromEmail(
+    resetMails[resetMails.length - 1],
+    "reset-password.html"
+  );
+
+  const weakPassword = await request(app)
+    .post("/api/auth/reset-password")
+    .send({ token: freshResetToken, password: "123" });
+  assert.equal(weakPassword.status, 422);
+
+  const invalidReset = await request(app)
+    .post("/api/auth/reset-password")
+    .send({ token: generateToken().token, password: "newpassword" });
+  assert.equal(invalidReset.status, 400);
+
+  const reset = await request(app)
+    .post("/api/auth/reset-password")
+    .send({ token: freshResetToken, password: "newpassword" });
+  assert.equal(reset.status, 200);
+
+  // Reset tokens are single-use.
+  const reusedReset = await request(app)
+    .post("/api/auth/reset-password")
+    .send({ token: freshResetToken, password: "anotherpassword" });
+  assert.equal(reusedReset.status, 400);
+
+  const oldPasswordLogin = await loginAccount("reset-flow@example.com", "oldpassword");
+  assert.equal(oldPasswordLogin.status, 401);
+  const newPasswordLogin = await loginAccount("reset-flow@example.com", "newpassword");
+  assert.equal(newPasswordLogin.status, 200);
+
+  // Existing sessions are invalidated by a password reset.
+  const oldSession = await request(app).get("/api/auth/me").set(auth(account.token));
+  assert.equal(oldSession.status, 401);
+
+  // Resetting an unverified account's password also verifies its email.
+  const unverifiedEmail = "reset-unverified@example.com";
+  const unverified = await register({
+    name: "Reset Unverified",
+    email: unverifiedEmail,
+    password: "secret123"
+  });
+  assert.equal(unverified.status, 201);
+  await request(app).post("/api/auth/forgot-password").send({ email: unverifiedEmail });
+  const unverifiedResetToken = extractTokenFromEmail(
+    latestEmailFor(unverifiedEmail, "Reset"),
+    "reset-password.html"
+  );
+  const unverifiedReset = await request(app)
+    .post("/api/auth/reset-password")
+    .send({ token: unverifiedResetToken, password: "brandnewpass" });
+  assert.equal(unverifiedReset.status, 200);
+  const verifiedLogin = await loginAccount(unverifiedEmail, "brandnewpass");
+  assert.equal(verifiedLogin.status, 200);
+  assert.equal(verifiedLogin.body.user.emailVerified, true);
+
+  // Forgot-password still returns the generic response if email delivery fails.
+  const previousProvider = config.emailProvider;
+  const previousKey = config.resendApiKey;
+  const previousFrom = config.emailFrom;
+  config.emailProvider = "resend";
+  config.resendApiKey = "";
+  config.emailFrom = previousFrom || "JobHunt <test@example.com>";
+  try {
+    const failedDelivery = await request(app)
+      .post("/api/auth/forgot-password")
+      .send({ email: "reset-flow@example.com" });
+    assert.equal(failedDelivery.status, 200);
+    assert.equal(failedDelivery.body.message, forgot.body.message);
+  } finally {
+    config.emailProvider = previousProvider;
+    config.resendApiKey = previousKey;
+    config.emailFrom = previousFrom;
+  }
 });
 
 test("login works and logout invalidates existing tokens", async () => {
@@ -337,6 +643,36 @@ test("profile updates are validated and skills are normalised", async () => {
   assert.equal(duplicateEmail.status, 409);
 });
 
+test("changing email requires verifying the new address", async () => {
+  const account = await makeAccount({ role: "applicant", email: "old-address@example.com" });
+
+  const changed = await request(app)
+    .put("/api/users/me")
+    .set(auth(account.token))
+    .send({ email: "New-Address@example.com" });
+
+  assert.equal(changed.status, 200);
+  assert.equal(changed.body.user.email, "new-address@example.com");
+  assert.equal(changed.body.user.emailVerified, false);
+  assert.match(changed.body.message, /verify/i);
+
+  const verificationMail = latestEmailFor("new-address@example.com", "Verify");
+  const verificationToken = extractTokenFromEmail(verificationMail, "verify-email.html");
+
+  const blockedSession = await request(app).get("/api/auth/me").set(auth(account.token));
+  assert.equal(blockedSession.status, 403);
+  assert.equal(blockedSession.body.code, "EMAIL_NOT_VERIFIED");
+
+  const verify = await request(app)
+    .post("/api/auth/verify-email")
+    .send({ token: verificationToken });
+  assert.equal(verify.status, 200);
+
+  const login = await loginAccount("new-address@example.com", account.password);
+  assert.equal(login.status, 200);
+  assert.equal(login.body.user.emailVerified, true);
+});
+
 test("resume upload, replacement, authorization and deletion", async () => {
   const applicant = await makeAccount({ role: "applicant" });
   const otherApplicant = await makeAccount({ role: "applicant" });
@@ -418,6 +754,78 @@ test("resume upload, replacement, authorization and deletion", async () => {
     .get(`/api/users/${applicant.user.id}/resume`)
     .set(auth(applicant.token));
   assert.equal(resumeGone.status, 404);
+});
+
+test("cloudinary resume storage persists metadata, streams downloads and deletes assets", async () => {
+  const account = await makeAccount({ role: "applicant" });
+  const files = new Map();
+  const deletedIds = [];
+
+  const originalUpload = cloudinaryProvider.uploadResumeBuffer;
+  const originalFetch = cloudinaryProvider.fetchResumeBuffer;
+  const originalDelete = cloudinaryProvider.deleteResumeAsset;
+  const previousStorage = config.resumeStorage;
+
+  cloudinaryProvider.uploadResumeBuffer = async (buffer, { publicId }) => {
+    const storedId = `jobhunt/resumes/${publicId}`;
+    files.set(storedId, Buffer.from(buffer));
+    return {
+      publicId: storedId,
+      url: `https://res.cloudinary.com/demo/raw/authenticated/${storedId}`,
+      resourceType: "raw"
+    };
+  };
+  cloudinaryProvider.fetchResumeBuffer = async (publicId) => {
+    if (!files.has(publicId)) {
+      const error = new Error("missing asset");
+      error.status = 404;
+      throw error;
+    }
+    return files.get(publicId);
+  };
+  cloudinaryProvider.deleteResumeAsset = async (publicId) => {
+    deletedIds.push(publicId);
+    files.delete(publicId);
+  };
+
+  config.resumeStorage = "cloudinary";
+  try {
+    const upload = await uploadResume(account.token, "cloud-resume.pdf");
+    assert.equal(upload.status, 201, JSON.stringify(upload.body));
+    assert.equal(upload.body.user.resume.originalName, "cloud-resume.pdf");
+
+    const stored = await User.findById(account.user.id);
+    assert.equal(stored.resume.storage, "cloudinary");
+    assert.equal(stored.resume.fileName, "");
+    assert.match(stored.resume.publicId, /^jobhunt\/resumes\/.+\.pdf$/);
+    assert.match(stored.resume.url, /^https:\/\/res\.cloudinary\.com\//);
+    assert.equal(stored.resume.resourceType, "raw");
+    assert.equal(stored.resume.size, PDF_BUFFER.length);
+    assert.equal(fs.readdirSync(UPLOAD_DIR).length, 0);
+    assert.equal(files.size, 1);
+
+    const download = await request(app)
+      .get(`/api/users/${account.user.id}/resume`)
+      .set(auth(account.token));
+    assert.equal(download.status, 200);
+    assert.match(download.headers["content-type"], /application\/pdf/);
+    assert.equal(Buffer.compare(download.body, PDF_BUFFER), 0);
+
+    const removed = await request(app)
+      .delete("/api/users/me/resume")
+      .set(auth(account.token));
+    assert.equal(removed.status, 200);
+    assert.equal(removed.body.user.resume, null);
+    assert.deepEqual(deletedIds, [stored.resume.publicId]);
+    assert.equal(files.size, 0);
+    const reloaded = await User.findById(account.user.id);
+    assert.equal(reloaded.resume, null);
+  } finally {
+    config.resumeStorage = previousStorage;
+    cloudinaryProvider.uploadResumeBuffer = originalUpload;
+    cloudinaryProvider.fetchResumeBuffer = originalFetch;
+    cloudinaryProvider.deleteResumeAsset = originalDelete;
+  }
 });
 
 /* ------------------------------------------------------------------ */
@@ -1267,6 +1675,96 @@ test("admin can manage users, block login, audit actions and delete accounts", a
   assert.ok(actions.includes("user.unblocked"));
   assert.ok(actions.includes("user.deleted"));
   assert.ok(audit.body.logs[0].actor.email);
+});
+
+test("seed script requires environment credentials and creates verified users", async () => {
+  const keys = [
+    "SEED_EMPLOYER_NAME",
+    "SEED_EMPLOYER_EMAIL",
+    "SEED_EMPLOYER_PASSWORD",
+    "SEED_APPLICANT_NAME",
+    "SEED_APPLICANT_EMAIL",
+    "SEED_APPLICANT_PASSWORD",
+    "SEED_ADMIN_NAME",
+    "SEED_ADMIN_EMAIL",
+    "SEED_ADMIN_PASSWORD"
+  ];
+  const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+
+  try {
+    keys.forEach((key) => delete process.env[key]);
+    await assert.rejects(
+      () => seedDemoData({ log: () => {} }),
+      /Missing SEED_EMPLOYER_/
+    );
+
+    process.env.SEED_EMPLOYER_NAME = "Seed Recruiter";
+    process.env.SEED_EMPLOYER_EMAIL = "seed-employer@test.com";
+    process.env.SEED_EMPLOYER_PASSWORD = "dev-employer-pass";
+    process.env.SEED_APPLICANT_NAME = "Seed Applicant";
+    process.env.SEED_APPLICANT_EMAIL = "seed-applicant@test.com";
+    process.env.SEED_APPLICANT_PASSWORD = "dev-applicant-pass";
+    process.env.SEED_ADMIN_NAME = "Seed Admin";
+    process.env.SEED_ADMIN_EMAIL = "seed-admin@test.com";
+    process.env.SEED_ADMIN_PASSWORD = "dev-admin-pass";
+
+    const result = await seedDemoData({ log: () => {} });
+    assert.equal(result.insertedJobs, 3);
+    assert.equal(await User.countDocuments(), 3);
+
+    const storedEmployer = await User.findOne({ email: "seed-employer@test.com" }).select("+password");
+    assert.equal(storedEmployer.emailVerified, true);
+    assert.equal(storedEmployer.role, "employer");
+    assert.equal(await bcrypt.compare("dev-employer-pass", storedEmployer.password), true);
+    assert.equal(await User.countDocuments({ emailVerified: true }), 3);
+    assert.equal(await User.findOne({ email: "applicant@jobhunt.com" }), null);
+  } finally {
+    keys.forEach((key) => {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key];
+    });
+  }
+});
+
+test("seed script does not create admin accounts in production", async () => {
+  const previousEnv = config.env;
+  const keys = [
+    "SEED_EMPLOYER_NAME",
+    "SEED_EMPLOYER_EMAIL",
+    "SEED_EMPLOYER_PASSWORD",
+    "SEED_APPLICANT_NAME",
+    "SEED_APPLICANT_EMAIL",
+    "SEED_APPLICANT_PASSWORD",
+    "SEED_ADMIN_NAME",
+    "SEED_ADMIN_EMAIL",
+    "SEED_ADMIN_PASSWORD"
+  ];
+  const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+
+  try {
+    config.env = "production";
+    process.env.SEED_EMPLOYER_NAME = "Prod Seed Recruiter";
+    process.env.SEED_EMPLOYER_EMAIL = "prod-seed-employer@test.com";
+    process.env.SEED_EMPLOYER_PASSWORD = "long-production-password";
+    process.env.SEED_APPLICANT_NAME = "Prod Seed Applicant";
+    process.env.SEED_APPLICANT_EMAIL = "prod-seed-applicant@test.com";
+    process.env.SEED_APPLICANT_PASSWORD = "long-production-password";
+    process.env.SEED_ADMIN_NAME = "Prod Seed Admin";
+    process.env.SEED_ADMIN_EMAIL = "prod-seed-admin@test.com";
+    process.env.SEED_ADMIN_PASSWORD = "long-production-password";
+
+    const result = await seedDemoData({ log: () => {} });
+    assert.equal(result.admin, null);
+    assert.equal(await User.countDocuments({ role: "admin" }), 0);
+    assert.equal(await User.countDocuments({ email: "prod-seed-admin@test.com" }), 0);
+    assert.equal(await User.countDocuments(), 2);
+  } finally {
+    config.env = previousEnv;
+    keys.forEach((key) => {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key];
+    });
+  }
 });
 
 test("admin can moderate jobs, resolve reports, and inspect applications and newsletter", async () => {

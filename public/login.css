@@ -104,6 +104,21 @@ body {
   text-decoration: underline;
 }
 
+.forgot-row {
+  text-align: right;
+  margin: -10px 0 14px;
+  font-size: 13px;
+}
+
+.forgot-row a {
+  color: #fbbf24;
+  text-decoration: none;
+}
+
+.forgot-row a:hover {
+  text-decoration: underline;
+}
+
 
 
 /* =========================

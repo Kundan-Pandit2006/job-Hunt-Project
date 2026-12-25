@@ -28,7 +28,13 @@ const JobPortalAPI = (() => {
   const API_BASE = normalizeApiBase(window.JOBHUNT_API_BASE);
   const TOKEN_KEY = "jobhunt_token";
   const USER_KEY = "jobhunt_user";
-  const PUBLIC_PAGES = ["login.html", "register.html"];
+  const PUBLIC_PAGES = [
+    "login.html",
+    "register.html",
+    "forgot-password.html",
+    "reset-password.html",
+    "verify-email.html"
+  ];
 
   function getToken() {
     try {
@@ -140,12 +146,26 @@ const JobPortalAPI = (() => {
         (data && data.message) || fieldError || `Request failed with status ${response.status}.`
       );
       error.status = response.status;
+      error.code = (data && data.code) || null;
       error.errors = (data && data.errors) || [];
+      error.data = data;
 
       if (response.status === 401 && auth && redirectOn401 && !PUBLIC_PAGES.includes(currentPage())) {
         clearSession();
         window.location.href = loginUrlForCurrentPage();
       }
+
+      if (
+        response.status === 403 &&
+        error.code === "EMAIL_NOT_VERIFIED" &&
+        auth &&
+        !PUBLIC_PAGES.includes(currentPage())
+      ) {
+        const user = getCurrentUser();
+        const email = (user && user.email) || "";
+        window.location.href = `verify-email.html${email ? `?email=${encodeURIComponent(email)}` : ""}`;
+      }
+
       throw error;
     }
 
@@ -165,13 +185,44 @@ const JobPortalAPI = (() => {
   /* ---------------- Auth ---------------- */
 
   async function register(values) {
-    const data = await request("/auth/register", {
+    // Registration now requires email verification before a session is issued.
+    return request("/auth/register", {
       method: "POST",
       body: values,
       auth: false
     });
-    setSession(data.token, data.user);
-    return data;
+  }
+
+  async function verifyEmail(token) {
+    return request("/auth/verify-email", {
+      method: "POST",
+      body: { token },
+      auth: false
+    });
+  }
+
+  async function resendVerification(email) {
+    return request("/auth/resend-verification", {
+      method: "POST",
+      body: { email },
+      auth: false
+    });
+  }
+
+  async function forgotPassword(email) {
+    return request("/auth/forgot-password", {
+      method: "POST",
+      body: { email },
+      auth: false
+    });
+  }
+
+  async function resetPassword(values) {
+    return request("/auth/reset-password", {
+      method: "POST",
+      body: values,
+      auth: false
+    });
   }
 
   async function login(values) {
@@ -466,6 +517,10 @@ const JobPortalAPI = (() => {
     loginUrlForCurrentPage,
     buildQuery,
     register,
+    verifyEmail,
+    resendVerification,
+    forgotPassword,
+    resetPassword,
     login,
     logout,
     fetchCurrentUser,

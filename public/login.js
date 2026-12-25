@@ -4,6 +4,13 @@
   const passwordInput = document.getElementById("password");
   const submitBtn = loginForm ? loginForm.querySelector('button[type="submit"]') : null;
 
+  const query = new URLSearchParams(window.location.search);
+  if (query.get("verified") === "1") {
+    JobPortalUI.toast("Email verified successfully. Please log in.", "success");
+  } else if (query.get("reset") === "1") {
+    JobPortalUI.toast("Password reset successfully. Please log in.", "success");
+  }
+
   function getSafeNext() {
     const next = new URLSearchParams(window.location.search).get("next");
     if (!next) return null;
@@ -56,6 +63,12 @@
     } catch (error) {
       submitting = false;
       JobPortalUI.setButtonBusy(submitBtn, false);
+
+      if (error.code === "EMAIL_NOT_VERIFIED") {
+        window.location.href = `verify-email.html?email=${encodeURIComponent(email)}`;
+        return;
+      }
+
       JobPortalUI.toast(error.message || "Unable to log in. Please try again.", "error");
     }
   });

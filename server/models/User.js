@@ -5,7 +5,11 @@ const { ROLE_VALUES, ROLES } = require("../constants");
 
 const resumeSchema = new mongoose.Schema(
   {
-    fileName: { type: String, required: true },
+    storage: { type: String, enum: ["local", "cloudinary"], default: "local" },
+    fileName: { type: String, default: "" },
+    publicId: { type: String, default: "" },
+    url: { type: String, default: "" },
+    resourceType: { type: String, default: "" },
     originalName: { type: String, required: true },
     mimeType: { type: String, default: "application/octet-stream" },
     size: { type: Number, default: 0 },
@@ -50,6 +54,13 @@ const userSchema = new mongoose.Schema(
     experience: { type: String, default: "", trim: true, maxlength: 60 },
     skills: { type: [String], default: [] },
     resume: { type: resumeSchema, default: null },
+    // Accounts created before email verification existed (or created by tools)
+    // default to verified; public registration explicitly sets this to false.
+    emailVerified: { type: Boolean, default: true },
+    emailVerificationTokenHash: { type: String, select: false },
+    emailVerificationExpiresAt: { type: Date, select: false },
+    passwordResetTokenHash: { type: String, select: false },
+    passwordResetExpiresAt: { type: Date, select: false },
     // Blocked accounts cannot log in or use existing tokens.
     blocked: { type: Boolean, default: false },
     // Incremented on logout so previously issued JWTs are rejected server-side.

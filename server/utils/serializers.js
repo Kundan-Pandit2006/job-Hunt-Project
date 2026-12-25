@@ -5,8 +5,12 @@ function idOf(value) {
   return String(value);
 }
 
+function hasResumeMetadata(resume) {
+  return Boolean(resume && (resume.fileName || resume.publicId || resume.url));
+}
+
 function serializeResume(resume) {
-  if (!resume || !resume.fileName) return null;
+  if (!hasResumeMetadata(resume)) return null;
   return {
     originalName: resume.originalName || "resume",
     mimeType: resume.mimeType || "application/octet-stream",
@@ -31,6 +35,7 @@ function serializeUser(user) {
     experience: user.experience || "",
     skills: Array.isArray(user.skills) ? user.skills : [],
     resume: serializeResume(user.resume),
+    emailVerified: user.emailVerified !== false,
     blocked: Boolean(user.blocked),
     createdAt: user.createdAt || null,
     updatedAt: user.updatedAt || null

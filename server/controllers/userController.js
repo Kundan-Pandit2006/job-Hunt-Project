@@ -1,5 +1,3 @@
-const fs = require("fs");
-const path = require("path");
 const User = require("../models/User");
 const Application = require("../models/Application");
 const ApiError = require("../utils/ApiError");
@@ -7,25 +5,19 @@ const { config } = require("../config/env");
 const { serializeUser } = require("../utils/serializers");
 const { parseSkills } = require("../utils/skills");
 const { ROLES } = require("../constants");
+const { generateToken, expiryFromMinutes } = require("../utils/secureTokens");
+const { sendVerificationEmail } = require("../services/authEmails");
+const resumeStorage = require("../services/resumeStorage");
 
-function resolveResumePath(fileName) {
-  return path.join(config.uploadDir, path.basename(fileName));
-}
-
-async function removeFileQuietly(fileName) {
-  if (!fileName) return;
-  try {
-    await fs.promises.unlink(resolveResumePath(fileName));
-  } catch (error) {
-    if (error.code !== "ENOENT") {
-      console.error("[resume cleanup]", error.message);
-    }
-  }
+function resumeSnapshot(resume) {
+  if (!resume) return null;
+  return typeof resume.toObject === "function" ? resume.toObject() : { ...resume };
 }
 
 async function updateMe(req, res) {
   const body = req.body;
   const updates = {};
+  let pendingVerificationToken = null;
 
   for (const field of ["name", "title", "location", "phone", "website", "bio"]) {
     if (body[field] !== undefined && body[field] !== null) {
@@ -53,6 +45,11 @@ async function updateMe(req, res) {
       if (existing) {
         throw ApiError.conflict("An account with this email already exists.");
       }
+      const verification = generateToken();
+      pendingVerificationToken = verification.token;
+      updates.emailVerified = false;
+      updates.emailVerificationTokenHash = verification.hash;
+      updates.emailVerificationExpiresAt = expiryFromMinutes(config.emailVerificationTtlMinutes);
     }
     updates.email = email;
   }
@@ -63,9 +60,17 @@ async function updateMe(req, res) {
     { returnDocument: "after", runValidators: true }
   );
 
+  let message = "Profile updated successfully.";
+  if (pendingVerificationToken) {
+    const emailSent = await sendVerificationEmail(user, pendingVerificationToken);
+    message = emailSent
+      ? "Profile updated. Please check your new email address to verify it."
+      : "Profile updated, but we could not send a verification email to the new address. Please request a new one.";
+  }
+
   res.json({
     success: true,
-    message: "Profile updated successfully.",
+    message,
     user: serializeUser(user)
   });
 }
@@ -77,29 +82,32 @@ async function uploadResume(req, res) {
 
   const user = await User.findById(req.user._id);
   if (!user) {
-    await removeFileQuietly(req.file.filename);
     throw ApiError.notFound("User not found.");
   }
 
-  const previousFile = user.resume?.fileName;
+  const previousResume = resumeStorage.hasResume(user.resume) ? resumeSnapshot(user.resume) : null;
 
-  user.resume = {
-    fileName: req.file.filename,
-    originalName: path.basename(req.file.originalname || "resume").slice(0, 160),
-    mimeType: req.file.mimetype || "application/octet-stream",
-    size: req.file.size,
-    uploadedAt: new Date()
-  };
+  let resumeMetadata;
+  try {
+    resumeMetadata = await resumeStorage.saveResume(req.file, {
+      originalName: req.file.originalname
+    });
+  } catch (error) {
+    console.error("[resume upload]", error.message);
+    throw ApiError.badRequest("Resume could not be stored. Please try again.");
+  }
+
+  user.resume = resumeMetadata;
 
   try {
     await user.save();
   } catch (error) {
-    await removeFileQuietly(req.file.filename);
+    await resumeStorage.deleteResume(resumeMetadata);
     throw error;
   }
 
-  if (previousFile && previousFile !== req.file.filename) {
-    await removeFileQuietly(previousFile);
+  if (previousResume) {
+    await resumeStorage.deleteResume(previousResume);
   }
 
   res.status(201).json({
@@ -113,14 +121,14 @@ async function deleteResume(req, res) {
   const user = await User.findById(req.user._id);
   if (!user) throw ApiError.notFound("User not found.");
 
-  if (!user.resume || !user.resume.fileName) {
+  if (!resumeStorage.hasResume(user.resume)) {
     throw ApiError.badRequest("No resume is currently uploaded.");
   }
 
-  const previousFile = user.resume.fileName;
+  const previousResume = resumeSnapshot(user.resume);
   user.resume = null;
   await user.save();
-  await removeFileQuietly(previousFile);
+  await resumeStorage.deleteResume(previousResume);
 
   res.json({
     success: true,
@@ -170,16 +178,22 @@ async function getResume(req, res) {
     }
   }
 
-  if (!target.resume || !target.resume.fileName) {
+  if (!resumeStorage.hasResume(target.resume)) {
     throw ApiError.notFound("This candidate has not uploaded a resume.");
   }
 
-  const filePath = resolveResumePath(target.resume.fileName);
-  if (!fs.existsSync(filePath)) {
-    throw ApiError.notFound("The resume file is no longer available.");
+  let buffer;
+  try {
+    buffer = await resumeStorage.getResumeBuffer(target.resume);
+  } catch (error) {
+    if (error.code === "ENOENT" || error.status === 404) {
+      throw ApiError.notFound("The resume file is no longer available.");
+    }
+    console.error("[resume download]", error.message);
+    throw new Error("Unable to retrieve the resume file.");
   }
 
-  const originalName = (target.resume.originalName || "resume").replace(/["\r\n]/g, "");
+  const originalName = resumeStorage.safeLookupName(target.resume.originalName || "resume");
   res.setHeader("Content-Type", target.resume.mimeType || "application/octet-stream");
   res.setHeader(
     "Content-Disposition",
@@ -188,7 +202,7 @@ async function getResume(req, res) {
   res.setHeader("Cache-Control", "private, no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
 
-  return res.sendFile(filePath);
+  return res.send(buffer);
 }
 
 module.exports = {
