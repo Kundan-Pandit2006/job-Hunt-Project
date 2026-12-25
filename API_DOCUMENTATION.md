@@ -76,7 +76,7 @@ Complete REST API reference for the JobHunt backend. For setup, deployment, and 
 | `GET` | `/api/auth/me` | Verified user | — | Returns `{ user }` for the current token. Unverified accounts receive `403` with `code: "EMAIL_NOT_VERIFIED"`. |
 | `POST` | `/api/auth/logout` | Verified user | — | Increments `tokenVersion`, invalidating all existing tokens for the user. Returns `{ message }`. |
 
-Email delivery: verification and reset links are sent through Resend in production (`EMAIL_PROVIDER=resend`), printed to the server terminal with `EMAIL_PROVIDER=console` in local development/Docker, or captured in memory in tests. If delivery fails, registration/reset requests still return their normal response and `emailSent` is `false` for registration; the user can request a resend after the mail configuration is fixed.
+Email delivery: verification and reset links are sent through the Brevo transactional email API in production (`EMAIL_PROVIDER=brevo`, using `BREVO_API_KEY` and `EMAIL_FROM`), printed to the server terminal with `EMAIL_PROVIDER=console` in local development/Docker, or captured in memory in tests. If delivery fails, registration/reset requests still return their normal response and `emailSent` is `false` for registration; the user can request a resend after the mail configuration is fixed.
 
 User object shape (passwords, token hashes, storage credentials, and internal file paths are never returned):
 

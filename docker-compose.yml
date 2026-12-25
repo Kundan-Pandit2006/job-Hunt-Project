@@ -27,10 +27,10 @@ services:
       CLIENT_ORIGINS: ${CLIENT_ORIGINS:-}
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:5000}
       # Docker quick start defaults to console email links (printed in logs).
-      # Set EMAIL_PROVIDER=resend plus RESEND_API_KEY/EMAIL_FROM for real delivery.
+      # Set EMAIL_PROVIDER=brevo plus BREVO_API_KEY/EMAIL_FROM for real delivery.
       EMAIL_PROVIDER: ${EMAIL_PROVIDER:-console}
-      RESEND_API_KEY: ${RESEND_API_KEY:-}
-      EMAIL_FROM: "${EMAIL_FROM:-JobHunt <onboarding@resend.dev>}"
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      EMAIL_FROM: "${EMAIL_FROM:-JobHunt <no-reply@example.com>}"
       # Local disk with the persistent resume-uploads volume; Cloudinary can be
       # enabled with RESUME_STORAGE=cloudinary and CLOUDINARY_* variables.
       RESUME_STORAGE: ${RESUME_STORAGE:-local}

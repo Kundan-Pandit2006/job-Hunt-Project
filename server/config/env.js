@@ -10,9 +10,9 @@ const port = Number(process.env.PORT) || 5000;
 
 function defaultEmailProvider() {
   if (process.env.EMAIL_PROVIDER) return process.env.EMAIL_PROVIDER;
-  if (env === "production") return "resend";
+  if (env === "production") return "brevo";
   if (env === "test") return "memory";
-  return process.env.RESEND_API_KEY ? "resend" : "console";
+  return process.env.BREVO_API_KEY ? "brevo" : "console";
 }
 
 const config = {
@@ -27,7 +27,7 @@ const config = {
     .filter(Boolean),
   appBaseUrl: (process.env.APP_BASE_URL || `http://localhost:${port}`).replace(/\/+$/, ""),
   emailProvider: String(defaultEmailProvider()).toLowerCase(),
-  resendApiKey: process.env.RESEND_API_KEY || "",
+  brevoApiKey: process.env.BREVO_API_KEY || "",
   emailFrom: process.env.EMAIL_FROM || "",
   emailVerificationTtlMinutes: Number(process.env.EMAIL_VERIFICATION_TTL_MINUTES) || 1440,
   passwordResetTtlMinutes: Number(process.env.PASSWORD_RESET_TTL_MINUTES) || 60,
@@ -62,16 +62,16 @@ function assertConfig() {
     if (config.jwtSecret && config.jwtSecret.length < 32) {
       throw new Error("JWT_SECRET must be at least 32 characters long in production.");
     }
-    if (!["resend", "console"].includes(config.emailProvider)) {
-      throw new Error("EMAIL_PROVIDER must be 'resend' or 'console' in production.");
+    if (!["brevo", "console"].includes(config.emailProvider)) {
+      throw new Error("EMAIL_PROVIDER must be 'brevo' or 'console' in production.");
     }
-    if (config.emailProvider === "resend") {
-      if (!config.resendApiKey) missing.push("RESEND_API_KEY");
+    if (config.emailProvider === "brevo") {
+      if (!config.brevoApiKey) missing.push("BREVO_API_KEY");
       if (!config.emailFrom) missing.push("EMAIL_FROM");
     }
     if (config.emailProvider === "console") {
       console.warn(
-        "[config] EMAIL_PROVIDER=console is enabled in production. Emails are only printed to logs; use Resend for a public deployment."
+        "[config] EMAIL_PROVIDER=console is enabled in production. Emails are only printed to logs; use Brevo for a public deployment."
       );
     }
     if (!process.env.APP_BASE_URL) missing.push("APP_BASE_URL");

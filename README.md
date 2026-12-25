@@ -127,7 +127,7 @@ Applicants can search and filter jobs, manage a resume, apply, save jobs, track 
 - Public job board with search across title, company, location, category, description, requirements, and skills; filters for type, category, and minimum salary; sorting and pagination.
 - Guests are redirected to `login.html?next=...` when they try to apply for or save a job.
 - Email verification and password-reset pages (`verify-email.html`, `forgot-password.html`, `reset-password.html`) matching the existing auth design.
-- Transactional email delivery for verification and password-reset links via Resend in production, console output in development, and an in-memory capture provider in tests. Delivery failures are logged and handled without crashing registration or leaking account state.
+- Transactional email delivery for verification and password-reset links through the Brevo transactional email API in production, console output in development, and an in-memory capture provider in tests. Delivery failures are logged safely and handled without crashing registration or leaking account state.
 - Role-based access control for `applicant`, `employer`, and `admin`. Unverified accounts are blocked from login and protected API routes until their email is verified.
 - Server-side validation on write endpoints, centralized error handling, and consistent JSON responses.
 - In-app notification system for new applications, status changes, and removed jobs.
@@ -161,7 +161,7 @@ Applicants can search and filter jobs, manage a resume, apply, save jobs, track 
 | Authentication | JSON Web Tokens (`jsonwebtoken`) + `bcryptjs`, SHA-256 hashed single-use verification/reset tokens |
 | Validation | `express-validator` |
 | File uploads | `multer` (memory storage, type and size limits) + `cloudinary` SDK (production) / local disk (development) |
-| Email | Resend HTTP API (production), console output (development), in-memory capture (tests) |
+| Email | Brevo transactional email API (production), console output (development), in-memory capture (tests) |
 | Security | `helmet`, `cors`, `express-rate-limit` |
 | Config | `dotenv` |
 | Frontend | Vanilla HTML5, CSS3, JavaScript (no build step) |
@@ -268,7 +268,7 @@ docker compose exec app node server/seed.js --force
 
 Open <http://localhost:5000>.
 
-- Compose defaults to `EMAIL_PROVIDER=console` in the container, so verification and reset links appear in `docker compose logs -f app`. Set `EMAIL_PROVIDER=resend` plus `RESEND_API_KEY` and `EMAIL_FROM` for real email delivery.
+- Compose defaults to `EMAIL_PROVIDER=console` in the container, so verification and reset links appear in `docker compose logs -f app`. Set `EMAIL_PROVIDER=brevo`, `BREVO_API_KEY`, and `EMAIL_FROM` (a Brevo-verified sender) for real email delivery.
 - Compose defaults to `RESUME_STORAGE=local` backed by the persistent `resume-uploads` volume. Set `RESUME_STORAGE=cloudinary` plus the `CLOUDINARY_*` variables to use Cloudinary.
 - Logs: `docker compose logs -f app`
 - Stop: `docker compose down`
@@ -291,9 +291,9 @@ Copy `.env.example` to `.env` and adjust values. **Never commit real secrets to 
 | `JWT_EXPIRES_IN` | No | `7d` | JWT lifetime (any `jsonwebtoken` `expiresIn` value). |
 | `APP_BASE_URL` | Production | `http://localhost:<PORT>` | Frontend base URL used to build verification and reset links. Must be explicitly set in production (for Vercel: `https://job-hunt-project-rust.vercel.app`). |
 | `CLIENT_ORIGINS` | No | empty | Comma-separated browser origins allowed to call the API cross-origin. Required when the frontend is hosted separately (for example on Vercel). Leave empty when the frontend and API share the same Express server. |
-| `EMAIL_PROVIDER` | No | `resend` in production, `memory` in test, `console` otherwise | Email transport: `resend`, `console` (prints links locally/Docker), or `memory` (tests). Production defaults to `resend` and requires the two variables below; explicit `console` is allowed for local Docker only and logs a warning. |
-| `RESEND_API_KEY` | Production (Resend) | — | API key for [Resend](https://resend.com) email delivery. Never commit it. |
-| `EMAIL_FROM` | Production (Resend) | — | Verified sender for Resend, for example `JobHunt <no-reply@yourdomain.com>`. |
+| `EMAIL_PROVIDER` | No | `brevo` in production, `memory` in test, `console` otherwise | Email transport: `brevo`, `console` (prints links locally/Docker), or `memory` (tests). Production defaults to `brevo` and requires the two variables below; explicit `console` is allowed for local Docker only and logs a warning. |
+| `BREVO_API_KEY` | Production (Brevo) | — | API key for the [Brevo](https://www.brevo.com/) transactional email API. Never commit it. |
+| `EMAIL_FROM` | Production (Brevo) | — | Verified sender for Brevo, for example `JobHunt <no-reply@yourdomain.com>` or `no-reply@yourdomain.com`. |
 | `EMAIL_VERIFICATION_TTL_MINUTES` | No | `1440` | Lifetime of email-verification tokens (24 hours). |
 | `PASSWORD_RESET_TTL_MINUTES` | No | `60` | Lifetime of password-reset tokens (1 hour). |
 | `RESUME_STORAGE` | No | `cloudinary` in production, `local` otherwise | Resume storage backend: `local` disk or `cloudinary`. Production defaults to `cloudinary`; local disk is intended for development or self-hosted persistent volumes. |
@@ -356,7 +356,7 @@ npm run test:e2e   # Playwright browser tests
 npm run test:all   # Both suites
 ```
 
-- **`tests/api.test.js`** uses Node's built-in test runner with `supertest` and `mongodb-memory-server`. It covers health, static-file exposure, validation, auth (including verification, resend/expiry, delivery failure handling, forgot/reset password, and email-change re-verification), role rules, local and Cloudinary-adapter resumes, jobs, applications, saved jobs, recommendations, dashboards, newsletter, admin moderation, reports, audit logging, and environment-driven seed behavior.
+- **`tests/api.test.js`** uses Node's built-in test runner with `supertest` and `mongodb-memory-server`. It covers health, static-file exposure, validation, auth (including verification, resend/expiry, delivery failure handling, forgot/reset password, and email-change re-verification), mocked Brevo request/error handling, role rules, local and Cloudinary-adapter resumes, jobs, applications, saved jobs, recommendations, dashboards, newsletter, admin moderation, reports, audit logging, and environment-driven seed behavior.
 - **`tests/e2e/app.spec.js`** drives the real UI with Playwright. `playwright.config.js` starts `tests/e2e/e2e-server.js` with an in-memory MongoDB, environment-seeded data, a temporary upload directory, an in-memory email outbox, and a local server on `http://127.0.0.1:5077` (override with `E2E_PORT`). It covers guest browsing, auth redirects, registration + email verification, password reset, applicant workflows, employer job/application management, notifications, and admin moderation.
 - The API tests and E2E server use `EMAIL_PROVIDER=memory`; captured test emails are exposed only by a test-only route that is not mounted when `NODE_ENV` is not `test`.
 - On Windows with Google Chrome installed, E2E tests use Chrome automatically. On other platforms or CI, install Playwright's browser once: `npx playwright install chromium`.
@@ -386,7 +386,7 @@ Browser
 
 Deploy the backend from the repository root. `render.yaml` is included as a Render Blueprint.
 
-- **Option A — Blueprint:** Render Dashboard → **New +** → **Blueprint** → select the repository → enter the `sync: false` values when prompted (`MONGODB_URI`, `RESEND_API_KEY`, `EMAIL_FROM`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`).
+- **Option A — Blueprint:** Render Dashboard → **New +** → **Blueprint** → select the repository → enter the `sync: false` values when prompted (`MONGODB_URI`, `BREVO_API_KEY`, `EMAIL_FROM`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`).
 - **Option B — Manual Web Service:**
   - Runtime: **Node**
   - Build command: `npm ci --omit=dev`
@@ -403,9 +403,9 @@ Configure these environment variables on Render (and redeploy after changing the
 | `JWT_EXPIRES_IN` | `7d` |
 | `CLIENT_ORIGINS` | `https://job-hunt-project-rust.vercel.app` (comma-separate additional origins if needed) |
 | `APP_BASE_URL` | `https://job-hunt-project-rust.vercel.app` (used in email links) |
-| `EMAIL_PROVIDER` | `resend` |
-| `RESEND_API_KEY` | Resend API key (secret) |
-| `EMAIL_FROM` | Verified sender address/domain in Resend |
+| `EMAIL_PROVIDER` | `brevo` |
+| `BREVO_API_KEY` | Brevo API key (secret) |
+| `EMAIL_FROM` | Verified sender address/domain in Brevo |
 | `EMAIL_VERIFICATION_TTL_MINUTES` | `1440` |
 | `PASSWORD_RESET_TTL_MINUTES` | `60` |
 | `RESUME_STORAGE` | `cloudinary` |
@@ -417,7 +417,7 @@ Configure these environment variables on Render (and redeploy after changing the
 | `BCRYPT_ROUNDS` | `10` |
 
 - Do not set `PORT`; Render provides it automatically.
-- **Email delivery:** `EMAIL_PROVIDER=resend` requires `RESEND_API_KEY` and `EMAIL_FROM` in production or the server refuses to start. Verify a sender/domain in Resend before relying on verification and reset emails.
+- **Email delivery:** `EMAIL_PROVIDER=brevo` requires `BREVO_API_KEY` and `EMAIL_FROM` in production or the server refuses to start. Verify a sender/domain in Brevo before relying on verification and reset emails. `EMAIL_FROM` accepts either a plain address or a `Display Name <address>` value.
 - **Resume uploads:** `RESUME_STORAGE` defaults to `cloudinary` in production and requires all three Cloudinary credentials. Resumes are uploaded as authenticated raw assets, and the backend streams downloads through signed Cloudinary URLs. This removes the Render free-tier ephemeral-disk dependency. If you explicitly choose `RESUME_STORAGE=local` instead, attach a persistent disk and set `UPLOAD_DIR`.
 - Updating `render.yaml` alone does not update an already-created Render service; set the new variables in **Render Dashboard → Environment** and trigger a redeploy.
 - **Admin account:** production seed runs skip admin creation. Create the production admin through a controlled process/database operation, not from shared demo credentials.
@@ -449,10 +449,10 @@ docker compose exec app node server/seed.js --force   # optional; requires SEED_
 ```
 
 - App: <http://localhost:5000>
-- Email: Docker Compose defaults to `EMAIL_PROVIDER=console` (links printed in `docker compose logs -f app`); configure Resend variables for real delivery.
+- Email: Docker Compose defaults to `EMAIL_PROVIDER=console` (links printed in `docker compose logs -f app`); configure Brevo variables for real delivery.
 - Resumes: `resume-uploads` volume at `/app/uploads/resumes` with `RESUME_STORAGE=local` by default; configure Cloudinary variables to switch.
 - MongoDB data: `mongo-data` volume
-- Put a TLS-terminating reverse proxy (Nginx, Caddy, Traefik) in front of port 5000 for public deployments, set a strong `JWT_SECRET`, and replace console email/local storage with Resend and Cloudinary (or another durable sender/storage) before real usage.
+- Put a TLS-terminating reverse proxy (Nginx, Caddy, Traefik) in front of port 5000 for public deployments, set a strong `JWT_SECRET`, and replace console email/local storage with Brevo and Cloudinary (or another durable sender/storage) before real usage.
 - To use Atlas instead of the bundled MongoDB container, remove the `mongo` service and point `MONGODB_URI` at Atlas.
 
 ### Single-Service Deployment
@@ -466,7 +466,7 @@ You can also deploy the whole app (API + static frontend) as one Node service on
 - [ ] `NODE_ENV=production` and HTTPS enabled.
 - [ ] `CLIENT_ORIGINS` includes the deployed Vercel origin (and any custom frontend domain).
 - [ ] `APP_BASE_URL` points to the deployed frontend URL.
-- [ ] Resend sender/domain verified; `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, and `EMAIL_FROM` set on Render.
+- [ ] Brevo sender/domain verified; `EMAIL_PROVIDER=brevo`, `BREVO_API_KEY`, and `EMAIL_FROM` set on Render.
 - [ ] Cloudinary credentials set and `RESUME_STORAGE=cloudinary`; perform a real upload, download, and delete check after deployment.
 - [ ] No `SEED_*` credentials committed or reused in production; production admin created through a controlled process.
 - [ ] `npm run test:all` passes locally or in CI.
@@ -501,10 +501,10 @@ You can also deploy the whole app (API + static frontend) as one Node service on
 - Cover-letter input is not exposed in the UI yet (the API accepts an optional `coverLetter`, and the employer profile modal displays it when present).
 - The employer applications job filter loads up to the 50 most recent jobs (`limit=50` API cap); employers with more than 50 jobs would need a searchable job filter or dedicated endpoint.
 - Production resume storage defaults to Cloudinary and requires real credentials and a live upload/download/delete verification; the repository tests cover the provider boundary with a mocked Cloudinary adapter.
-- Cloudinary/Resend live delivery cannot be verified without project credentials; email content and token flows are covered with the in-memory test provider.
+- Cloudinary/Brevo live delivery cannot be verified without project credentials; email content/token flows are covered with the in-memory test provider and mocked Brevo provider tests.
 - Recommendations are skill-keyword based (normalized keyword matching and scoring), not semantic/ML-based.
 - In-app notifications exist for application events; transactional emails currently cover account verification and password reset only. Email notifications for applications, status changes, interviews, and recruiter updates are not implemented yet.
-- Local Docker quick start defaults to console email and local disk storage; configure Resend and Cloudinary (or equivalent) before using it for real public traffic.
+- Local Docker quick start defaults to console email and local disk storage; configure Brevo and Cloudinary (or equivalent) before using it for real public traffic.
 - Legacy files `public/Applicant-dashboard.css` and `public/employer-dashboard.css` remain in the repository for reference but are not linked by current pages.
 
 ---

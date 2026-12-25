@@ -25,8 +25,8 @@ services:
       - key: APP_BASE_URL
         value: https://job-hunt-project-rust.vercel.app
       - key: EMAIL_PROVIDER
-        value: resend
-      - key: RESEND_API_KEY
+        value: brevo
+      - key: BREVO_API_KEY
         sync: false
       - key: EMAIL_FROM
         sync: false

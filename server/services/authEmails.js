@@ -20,7 +20,7 @@ async function sendVerificationEmail(user, token) {
     await sendEmail({ to: user.email, subject, text, html });
     return true;
   } catch (error) {
-    console.error(`[email] Failed to send verification email to ${user.email}: ${error.message}`);
+    console.error(`[email] Failed to send verification email: ${error.message}`);
     return false;
   }
 }
@@ -37,7 +37,7 @@ async function sendPasswordResetEmail(user, token) {
     await sendEmail({ to: user.email, subject, text, html });
     return true;
   } catch (error) {
-    console.error(`[email] Failed to send password reset email to ${user.email}: ${error.message}`);
+    console.error(`[email] Failed to send password reset email: ${error.message}`);
     return false;
   }
 }

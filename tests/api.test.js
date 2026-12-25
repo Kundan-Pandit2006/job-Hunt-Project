@@ -43,7 +43,8 @@ const NewsletterSubscriber = require("../server/models/NewsletterSubscriber");
 const { config } = require("../server/config/env");
 const { signToken } = require("../server/utils/token");
 const { generateToken } = require("../server/utils/secureTokens");
-const { getOutbox, clearOutbox } = require("../server/services/emailService");
+const { sendEmail, getOutbox, clearOutbox } = require("../server/services/emailService");
+const { parseEmailFrom } = require("../server/services/brevoProvider");
 const cloudinaryProvider = require("../server/services/cloudinaryProvider");
 const { seedDemoData } = require("../server/seed");
 
@@ -346,10 +347,223 @@ test("employer registration sets hiring defaults", async () => {
   assert.equal(forbiddenRecommendations.status, 403);
 });
 
+test("brevo provider sends the official transactional email payload", async () => {
+  const previousProvider = config.emailProvider;
+  const previousKey = config.brevoApiKey;
+  const previousFrom = config.emailFrom;
+  const originalFetch = global.fetch;
+  const apiKey = "xkeysib-test-secret-key-123";
+  const calls = [];
+
+  config.emailProvider = "brevo";
+  config.brevoApiKey = apiKey;
+  config.emailFrom = "JobHunt Team <no-reply@jobhunt.test>";
+
+  global.fetch = async (url, options) => {
+    calls.push({ url, options });
+    return {
+      ok: true,
+      status: 201,
+      json: async () => ({ messageId: "<message-123@brevo>" })
+    };
+  };
+
+  try {
+    const result = await sendEmail({
+      to: "applicant@example.com",
+      subject: "Verify your JobHunt email address",
+      text: "Plain text body",
+      html: "<p>HTML body</p>"
+    });
+
+    assert.deepEqual(result, { provider: "brevo", id: "<message-123@brevo>" });
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, "https://api.brevo.com/v3/smtp/email");
+    assert.equal(calls[0].options.method, "POST");
+    assert.equal(calls[0].options.headers["api-key"], apiKey);
+    assert.equal(calls[0].options.headers["content-type"], "application/json");
+    assert.equal(calls[0].options.headers.accept, "application/json");
+    assert.ok(calls[0].options.signal);
+
+    assert.deepEqual(JSON.parse(calls[0].options.body), {
+      sender: { name: "JobHunt Team", email: "no-reply@jobhunt.test" },
+      to: [{ email: "applicant@example.com" }],
+      subject: "Verify your JobHunt email address",
+      htmlContent: "<p>HTML body</p>",
+      textContent: "Plain text body"
+    });
+
+    assert.deepEqual(parseEmailFrom("no-reply@jobhunt.test"), {
+      email: "no-reply@jobhunt.test"
+    });
+    assert.deepEqual(parseEmailFrom('"JobHunt" <no-reply@jobhunt.test>'), {
+      name: "JobHunt",
+      email: "no-reply@jobhunt.test"
+    });
+    assert.throws(() => parseEmailFrom("not-an-email"), /EMAIL_FROM is invalid/);
+  } finally {
+    config.emailProvider = previousProvider;
+    config.brevoApiKey = previousKey;
+    config.emailFrom = previousFrom;
+    global.fetch = originalFetch;
+  }
+});
+
+test("brevo provider validates configuration and sanitizes provider errors", async () => {
+  const previousProvider = config.emailProvider;
+  const previousKey = config.brevoApiKey;
+  const previousFrom = config.emailFrom;
+  const originalFetch = global.fetch;
+  const originalConsoleError = console.error;
+  const apiKey = "xkeysib-super-secret-test-key";
+  const logs = [];
+
+  config.emailProvider = "brevo";
+  config.brevoApiKey = "";
+  config.emailFrom = "JobHunt <no-reply@jobhunt.test>";
+
+  try {
+    await assert.rejects(
+      () => sendEmail({ to: "user@example.com", subject: "Hello", text: "Body" }),
+      /BREVO_API_KEY is not configured/
+    );
+
+    config.brevoApiKey = apiKey;
+    config.emailFrom = "";
+    await assert.rejects(
+      () => sendEmail({ to: "user@example.com", subject: "Hello", text: "Body" }),
+      /EMAIL_FROM is not configured/
+    );
+
+    config.emailFrom = "invalid sender";
+    await assert.rejects(
+      () => sendEmail({ to: "user@example.com", subject: "Hello", text: "Body" }),
+      /EMAIL_FROM is invalid/
+    );
+
+    config.emailFrom = "JobHunt <no-reply@jobhunt.test>";
+    console.error = (...args) => logs.push(args.join(" "));
+    global.fetch = async () => ({
+      ok: false,
+      status: 500,
+      text: async () =>
+        JSON.stringify({
+          code: "internal_error",
+          message: `Failed for private-user@example.com with key ${apiKey}`
+        })
+    });
+
+    await assert.rejects(
+      () =>
+        sendEmail({
+          to: "private-user@example.com",
+          subject: "Private subject",
+          text: "Private body"
+        }),
+      (error) => {
+        assert.match(error.message, /status 500/);
+        assert.doesNotMatch(error.message, new RegExp(apiKey));
+        assert.doesNotMatch(error.message, /private-user@example\.com/);
+        return true;
+      }
+    );
+
+    assert.equal(logs.length, 1);
+    assert.match(logs[0], /Brevo API error \(status 500\)/);
+    assert.doesNotMatch(logs[0], new RegExp(apiKey));
+    assert.doesNotMatch(logs[0], /private-user@example\.com/);
+    assert.match(logs[0], /\[redacted-email\]/);
+  } finally {
+    config.emailProvider = previousProvider;
+    config.brevoApiKey = previousKey;
+    config.emailFrom = previousFrom;
+    global.fetch = originalFetch;
+    console.error = originalConsoleError;
+  }
+});
+
+test("registration and password reset send Brevo emails with existing APP_BASE_URL links", async () => {
+  const previousProvider = config.emailProvider;
+  const previousKey = config.brevoApiKey;
+  const previousFrom = config.emailFrom;
+  const originalFetch = global.fetch;
+  const apiKey = "xkeysib-integration-test-key";
+  const payloads = [];
+
+  config.emailProvider = "brevo";
+  config.brevoApiKey = apiKey;
+  config.emailFrom = "JobHunt <no-reply@jobhunt.test>";
+  global.fetch = async (url, options) => {
+    assert.equal(url, "https://api.brevo.com/v3/smtp/email");
+    assert.equal(options.headers["api-key"], apiKey);
+    payloads.push(JSON.parse(options.body));
+    return {
+      ok: true,
+      status: 201,
+      json: async () => ({ messageId: `<message-${payloads.length}@brevo>` })
+    };
+  };
+
+  try {
+    const email = "brevo-flow@example.com";
+    const created = await register({
+      name: "Brevo User",
+      email,
+      password: "secret123"
+    });
+    assert.equal(created.status, 201);
+    assert.equal(created.body.emailSent, true);
+    assert.equal(payloads.length, 1);
+
+    const verificationPayload = payloads[0];
+    assert.deepEqual(verificationPayload.sender, {
+      name: "JobHunt",
+      email: "no-reply@jobhunt.test"
+    });
+    assert.deepEqual(verificationPayload.to, [{ email }]);
+    assert.equal(verificationPayload.subject, "Verify your JobHunt email address");
+    assert.match(
+      verificationPayload.textContent,
+      /http:\/\/localhost:5000\/verify-email\.html\?token=[a-f0-9]+/
+    );
+    assert.match(verificationPayload.htmlContent, /verify-email\.html\?token=[a-f0-9]+/);
+
+    const verifyToken = verificationPayload.textContent.match(/verify-email\.html\?token=([a-f0-9]+)/)[1];
+    const verified = await request(app)
+      .post("/api/auth/verify-email")
+      .send({ token: verifyToken });
+    assert.equal(verified.status, 200);
+
+    const forgot = await request(app).post("/api/auth/forgot-password").send({ email });
+    assert.equal(forgot.status, 200);
+    assert.equal(payloads.length, 2);
+
+    const resetPayload = payloads[1];
+    assert.equal(resetPayload.subject, "Reset your JobHunt password");
+    assert.match(
+      resetPayload.textContent,
+      /http:\/\/localhost:5000\/reset-password\.html\?token=[a-f0-9]+/
+    );
+    const resetToken = resetPayload.textContent.match(/reset-password\.html\?token=([a-f0-9]+)/)[1];
+    const reset = await request(app)
+      .post("/api/auth/reset-password")
+      .send({ token: resetToken, password: "newbrevopass" });
+    assert.equal(reset.status, 200);
+
+    const login = await loginAccount(email, "newbrevopass");
+    assert.equal(login.status, 200);
+  } finally {
+    config.emailProvider = previousProvider;
+    config.brevoApiKey = previousKey;
+    config.emailFrom = previousFrom;
+    global.fetch = originalFetch;
+  }
+});
+
 test("verification resend, expiry and email delivery failure are handled safely", async () => {
-  const email = "resend@example.com";
+  const email = "verification-resend@example.com";
   const created = await register({
-    name: "Resend User",
+    name: "Verification User",
     email,
     password: "secret123"
   });
@@ -411,11 +625,14 @@ test("verification resend, expiry and email delivery failure are handled safely"
 
   // If email delivery fails, registration still succeeds and reports emailSent=false.
   const previousProvider = config.emailProvider;
-  const previousKey = config.resendApiKey;
+  const previousKey = config.brevoApiKey;
   const previousFrom = config.emailFrom;
-  config.emailProvider = "resend";
-  config.resendApiKey = "";
+  const originalConsoleError = console.error;
+  const errorLogs = [];
+  config.emailProvider = "brevo";
+  config.brevoApiKey = "";
   config.emailFrom = previousFrom || "JobHunt <test@example.com>";
+  console.error = (...args) => errorLogs.push(args.join(" "));
   try {
     const failedDelivery = await register({
       name: "Delivery Failure",
@@ -427,10 +644,14 @@ test("verification resend, expiry and email delivery failure are handled safely"
     assert.equal(failedDelivery.body.requiresVerification, true);
     assert.equal(failedDelivery.body.token, undefined);
     assert.match(failedDelivery.body.message, /could not send/i);
+    assert.equal(errorLogs.length, 1);
+    assert.match(errorLogs[0], /Failed to send verification email/);
+    assert.doesNotMatch(errorLogs[0], /delivery-failure@example\.com/);
   } finally {
     config.emailProvider = previousProvider;
-    config.resendApiKey = previousKey;
+    config.brevoApiKey = previousKey;
     config.emailFrom = previousFrom;
+    console.error = originalConsoleError;
   }
 });
 
@@ -538,21 +759,28 @@ test("forgot and reset password are generic, single-use and invalidate sessions"
 
   // Forgot-password still returns the generic response if email delivery fails.
   const previousProvider = config.emailProvider;
-  const previousKey = config.resendApiKey;
+  const previousKey = config.brevoApiKey;
   const previousFrom = config.emailFrom;
-  config.emailProvider = "resend";
-  config.resendApiKey = "";
+  const originalConsoleError = console.error;
+  const errorLogs = [];
+  config.emailProvider = "brevo";
+  config.brevoApiKey = "";
   config.emailFrom = previousFrom || "JobHunt <test@example.com>";
+  console.error = (...args) => errorLogs.push(args.join(" "));
   try {
     const failedDelivery = await request(app)
       .post("/api/auth/forgot-password")
       .send({ email: "reset-flow@example.com" });
     assert.equal(failedDelivery.status, 200);
     assert.equal(failedDelivery.body.message, forgot.body.message);
+    assert.equal(errorLogs.length, 1);
+    assert.match(errorLogs[0], /Failed to send password reset email/);
+    assert.doesNotMatch(errorLogs[0], /reset-flow@example\.com/);
   } finally {
     config.emailProvider = previousProvider;
-    config.resendApiKey = previousKey;
+    config.brevoApiKey = previousKey;
     config.emailFrom = previousFrom;
+    console.error = originalConsoleError;
   }
 });
 
