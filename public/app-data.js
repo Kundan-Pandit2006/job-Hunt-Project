@@ -18,6 +18,24 @@ const JOB_CATEGORIES = Object.freeze([
   "Other"
 ]);
 
+const JOB_EXPERIENCE_LEVELS = Object.freeze([
+  "Internship",
+  "Entry Level",
+  "Mid Level",
+  "Senior Level",
+  "Lead"
+]);
+
+const APPLICATION_STATUSES = Object.freeze([
+  "Applied",
+  "Under Review",
+  "Shortlisted",
+  "Interview Scheduled",
+  "Rejected",
+  "Selected",
+  "Hired"
+]);
+
 const JobPortalAPI = (() => {
   function normalizeApiBase(value) {
     const base = String(value || "").trim().replace(/\/+$/, "");
@@ -679,6 +697,9 @@ const JobPortalUI = (() => {
     const options = JOB_CATEGORIES.map(
       (category) => `<option value="${escapeHtml(category)}">${escapeHtml(category)}</option>`
     ).join("");
+    const experienceOptions = JOB_EXPERIENCE_LEVELS.map(
+      (level) => `<option value="${escapeHtml(level)}">${escapeHtml(level)}</option>`
+    ).join("");
 
     return `
       <div class="filter-bar panel" data-filter-prefix="${escapeHtml(prefix)}">
@@ -690,7 +711,12 @@ const JobPortalUI = (() => {
           <option value="">All categories</option>
           ${options}
         </select>
+        <select id="${prefix}ExperienceLevel" aria-label="Filter by experience level">
+          <option value="">All experience levels</option>
+          ${experienceOptions}
+        </select>
         <input id="${prefix}MinSalary" type="number" min="0" step="0.5" placeholder="Min salary (LPA)" aria-label="Minimum salary in LPA" />
+        <input id="${prefix}MaxSalary" type="number" min="0" step="0.5" placeholder="Max salary (LPA)" aria-label="Maximum salary in LPA" />
         <select id="${prefix}Sort" aria-label="Sort jobs">
           <option value="newest">Newest first</option>
           <option value="oldest">Oldest first</option>
@@ -715,7 +741,9 @@ const JobPortalUI = (() => {
       location: value("Location"),
       type: value("Type"),
       category: value("Category"),
+      experienceLevel: value("ExperienceLevel"),
       minSalary: value("MinSalary"),
+      maxSalary: value("MaxSalary"),
       sort: value("Sort") || "newest"
     };
   }
@@ -727,6 +755,9 @@ const JobPortalUI = (() => {
       if (id === "Category") {
         const match = JOB_CATEGORIES.find((category) => category === value);
         element.value = match || "";
+      } else if (id === "ExperienceLevel") {
+        const match = JOB_EXPERIENCE_LEVELS.find((level) => level === value);
+        element.value = match || "";
       } else {
         element.value = value || "";
       }
@@ -736,7 +767,9 @@ const JobPortalUI = (() => {
     setValue("Location", values.location);
     setValue("Type", values.type);
     setValue("Category", values.category);
+    setValue("ExperienceLevel", values.experienceLevel);
     setValue("MinSalary", values.minSalary);
+    setValue("MaxSalary", values.maxSalary);
     setValue("Sort", values.sort || "newest");
   }
 
@@ -850,11 +883,15 @@ const JobPortalUI = (() => {
       `;
     }
 
+    const experience = job.experienceLevel && job.experienceLevel !== "Not Specified"
+      ? `<span class="pill muted">${escapeHtml(job.experienceLevel)}</span>`
+      : "";
     return `
       <article class="job-card${job.featured ? " featured-card" : ""}${isEmployerView ? " employer-job-card" : ""}" data-job-id="${id}">
         <div class="job-topline">
           <div class="job-pills">
             <span class="pill">${escapeHtml(job.type)}</span>
+            ${experience}
             <span class="pill muted">${escapeHtml(job.salary || "Salary not shared")}</span>
             ${job.featured ? '<span class="pill featured-pill">Featured</span>' : ""}
             ${isNew ? '<span class="pill new-pill">New</span>' : ""}
@@ -904,7 +941,9 @@ const JobPortalUI = (() => {
     location: "Location",
     type: "Type",
     category: "Category",
-    minSalary: "Min salary"
+    experienceLevel: "Experience",
+    minSalary: "Min salary",
+    maxSalary: "Max salary"
   };
 
   function renderFilterChips(container, filters = {}) {
@@ -912,7 +951,11 @@ const JobPortalUI = (() => {
     const chips = [];
     Object.entries(FILTER_NAMES).forEach(([key, label]) => {
       const value = String(filters[key] ?? "").trim();
-      if (value) chips.push({ key, label: `${label}: ${key === "minSalary" ? `${value} LPA+` : value}` });
+      if (value) {
+        const suffix =
+          key === "minSalary" ? `${value} LPA+` : key === "maxSalary" ? `up to ${value} LPA` : value;
+        chips.push({ key, label: `${label}: ${suffix}` });
+      }
     });
     const sort = String(filters.sort ?? "").trim();
     if (sort && sort !== "newest") {

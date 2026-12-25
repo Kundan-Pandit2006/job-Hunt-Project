@@ -107,6 +107,7 @@ async function seedDemoData({ log = console.log } = {}) {
         location: "Bangalore",
         type: "Full Time",
         category: "Frontend Development",
+        experienceLevel: "Entry Level",
         salary: "8-12 LPA",
         description:
           "Build responsive, accessible product experiences with React and modern frontend tooling while collaborating closely with design and backend teams.",
@@ -120,6 +121,7 @@ async function seedDemoData({ log = console.log } = {}) {
         location: "Hyderabad",
         type: "Full Time",
         category: "Backend Development",
+        experienceLevel: "Mid Level",
         salary: "10-14 LPA",
         description:
           "Design and build REST APIs, data flows, and platform services for a high-growth product used by thousands of customers.",
@@ -132,6 +134,7 @@ async function seedDemoData({ log = console.log } = {}) {
         location: "Remote",
         type: "Internship",
         category: "Data Science",
+        experienceLevel: "Internship",
         salary: "30000/month",
         description:
           "Support the analytics team with dashboards, SQL reporting, and exploratory analysis to guide product and growth decisions.",

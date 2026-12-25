@@ -458,8 +458,10 @@
     const hints = {
       Applied: "Application received",
       "Under Review": "Recruiter is reviewing",
+      Shortlisted: "Shortlisted by recruiter",
       "Interview Scheduled": "Interview stage",
       Rejected: "Not selected",
+      Selected: "Selected for the role",
       Hired: "Offer extended"
     };
     return hints[status] || "";
@@ -496,12 +498,23 @@
       { status: "Applied", label: "Applied", cls: "pipeline-applied", count: byStatus.Applied ?? 0 },
       { status: "Under Review", label: "Under review", cls: "pipeline-under-review", count: byStatus["Under Review"] ?? 0 },
       {
+        status: "Shortlisted",
+        label: "Shortlisted",
+        cls: "pipeline-shortlisted",
+        count: byStatus.Shortlisted ?? 0
+      },
+      {
         status: "Interview Scheduled",
         label: "Interviews",
         cls: "pipeline-interview",
         count: stats.interviews ?? byStatus["Interview Scheduled"] ?? 0
       },
-      { status: "Hired", label: "Hired", cls: "pipeline-hired", count: byStatus.Hired ?? 0 },
+      {
+        status: "Selected",
+        label: "Selected",
+        cls: "pipeline-hired",
+        count: stats.selected ?? (byStatus.Selected ?? 0) + (byStatus.Hired ?? 0)
+      },
       { status: "Rejected", label: "Rejected", cls: "pipeline-rejected", count: byStatus.Rejected ?? 0 }
     ];
     applicantPipeline.innerHTML = pipeline
@@ -851,9 +864,11 @@
     { value: "", label: "All" },
     { value: "Applied", label: "Applied" },
     { value: "Under Review", label: "Under review" },
+    { value: "Shortlisted", label: "Shortlisted" },
     { value: "Interview Scheduled", label: "Interview" },
     { value: "Rejected", label: "Rejected" },
-    { value: "Hired", label: "Hired" }
+    { value: "Selected", label: "Selected" },
+    { value: "Hired", label: "Hired (legacy)" }
   ];
 
   function syncApplicationTabs() {
@@ -886,8 +901,10 @@
     const steps = {
       Applied: 1,
       "Under Review": 2,
-      "Interview Scheduled": 3,
-      Hired: 4
+      Shortlisted: 3,
+      "Interview Scheduled": 4,
+      Selected: 5,
+      Hired: 5
     };
     const isRejected = status === "Rejected";
     const step = steps[status] || 1;
@@ -902,6 +919,42 @@
       </div>`;
   }
 
+  function historyStatusClass(status) {
+    return `history-status ${String(status || "").toLowerCase().replace(/\s+/g, "-")}`;
+  }
+
+  function applicationHistoryMarkup(item) {
+    const timeline = Array.isArray(item.timeline) ? item.timeline : [];
+    const entries = timeline.length
+      ? timeline
+      : [
+          {
+            status: item.status,
+            changedAt: item.appliedAt,
+            note: "Application submitted."
+          }
+        ];
+    const lastUpdated = item.updatedAt || (entries[entries.length - 1] || {}).changedAt || item.appliedAt;
+    const count = entries.length;
+    return `
+      <details class="application-history">
+        <summary>${count} update${count === 1 ? "" : "s"}</summary>
+        <div class="history-list">
+          ${entries
+            .map(
+              (entry) => `
+                <div class="history-item">
+                  <span class="${historyStatusClass(entry.status)}">${esc(entry.status)}</span>
+                  <time>${esc(JobPortalUI.formatDateTime(entry.changedAt))}</time>
+                  ${entry.note ? `<p>${esc(entry.note)}</p>` : ""}
+                </div>`
+            )
+            .join("")}
+        </div>
+        <span class="history-updated">Last updated ${esc(JobPortalUI.formatDateTime(lastUpdated))}</span>
+      </details>`;
+  }
+
   applicationStatusFilter.addEventListener("change", () => {
     applicationsState.status = applicationStatusFilter.value;
     applicationsState.page = 1;
@@ -913,6 +966,10 @@
     applicationsState.page = Math.max(1, Number(page) || 1);
     const params = { page: applicationsState.page, limit: APPLICATION_PAGE_LIMIT };
     if (applicationsState.status) params.status = applicationsState.status;
+
+    applicationsSummary.textContent = "Loading applications...";
+    applicationsTable.innerHTML = `<tr><td colspan="5" class="empty-cell">Loading applications...</td></tr>`;
+    JobPortalUI.renderPagination(applicationsPagination, null, () => {});
 
     try {
       const data = await JobPortalAPI.getMyApplications(params);
@@ -926,7 +983,7 @@
 
       if (!applications.length) {
         applicationsSummary.textContent = "";
-        applicationsTable.innerHTML = `<tr><td colspan="4" class="empty-cell">${
+        applicationsTable.innerHTML = `<tr><td colspan="5" class="empty-cell">${
           applicationsState.status ? "No applications match this status." : "No applications found."
         }</td></tr>`;
         JobPortalUI.renderPagination(applicationsPagination, null, () => {});
@@ -945,6 +1002,7 @@
               <td>${esc(job.companyName || "-")}</td>
               <td>${esc(JobPortalUI.formatDate(item.appliedAt))}</td>
               <td>${applicationTrackerMarkup(item.status)}</td>
+              <td>${applicationHistoryMarkup(item)}</td>
             </tr>`;
         })
         .join("");
@@ -952,7 +1010,8 @@
         loadApplications(nextPage)
       );
     } catch (error) {
-      applicationsTable.innerHTML = `<tr><td colspan="4" class="empty-cell">${esc(
+      applicationsSummary.textContent = "";
+      applicationsTable.innerHTML = `<tr><td colspan="5" class="empty-cell">${esc(
         error.message || "Unable to load applications."
       )}</td></tr>`;
       JobPortalUI.renderPagination(applicationsPagination, null, () => {});

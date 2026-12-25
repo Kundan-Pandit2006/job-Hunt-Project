@@ -49,9 +49,17 @@ function buildPublicMatch(query) {
   const category = text(query.category);
   if (category) clauses.push({ category });
 
+  const experienceLevel = text(query.experienceLevel);
+  if (experienceLevel) clauses.push({ experienceLevel });
+
   const minSalary = Number.parseFloat(query.minSalary);
   if (Number.isFinite(minSalary) && minSalary >= 0) {
     clauses.push({ salaryMax: { $gte: minSalary } });
+  }
+
+  const maxSalary = Number.parseFloat(query.maxSalary);
+  if (Number.isFinite(maxSalary) && maxSalary >= 0) {
+    clauses.push({ salaryMin: { $ne: null, $lte: maxSalary } });
   }
 
   const q = text(query.q);
@@ -182,6 +190,7 @@ async function createJob(req, res) {
     location: body.location,
     type: body.type,
     category: body.category,
+    experienceLevel: body.experienceLevel || "Not Specified",
     salary,
     salaryMin,
     salaryMax,
@@ -222,6 +231,14 @@ async function updateJob(req, res) {
     if (body[field] !== undefined) {
       job[field] = typeof body[field] === "string" ? body[field].trim() : body[field];
     }
+  }
+
+  if (body.category !== undefined) {
+    job.category = body.category;
+  }
+
+  if (body.experienceLevel !== undefined) {
+    job.experienceLevel = body.experienceLevel || "Not Specified";
   }
 
   if (body.salary !== undefined) {

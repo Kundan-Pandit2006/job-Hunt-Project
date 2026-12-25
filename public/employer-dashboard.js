@@ -1,7 +1,6 @@
 (() => {
   const JOB_PAGE_LIMIT = 6;
   const APPLICATION_PAGE_LIMIT = 10;
-  const APPLICATION_STATUSES = ["Applied", "Under Review", "Interview Scheduled", "Rejected", "Hired"];
 
   const esc = JobPortalUI.escapeHtml;
   const toast = JobPortalUI.toast;
@@ -31,6 +30,7 @@
   const jobLocation = document.getElementById("jobLocation");
   const jobType = document.getElementById("jobType");
   const jobCategory = document.getElementById("jobCategory");
+  const jobExperienceLevel = document.getElementById("jobExperienceLevel");
   const jobSalary = document.getElementById("jobSalary");
   const jobDeadline = document.getElementById("jobDeadline");
   const jobDescription = document.getElementById("jobDescription");
@@ -115,6 +115,12 @@
     option.value = category;
     option.textContent = category;
     jobCategory.appendChild(option);
+  });
+  JOB_EXPERIENCE_LEVELS.forEach((level) => {
+    const option = document.createElement("option");
+    option.value = level;
+    option.textContent = level;
+    jobExperienceLevel.appendChild(option);
   });
 
   function updateNotificationsSummary({ unreadCount, total } = {}) {
@@ -400,12 +406,23 @@
         count: source.underReview ?? byStatus["Under Review"] ?? 0
       },
       {
+        status: "Shortlisted",
+        label: "Shortlisted",
+        cls: "pipeline-shortlisted",
+        count: source.shortlisted ?? byStatus.Shortlisted ?? 0
+      },
+      {
         status: "Interview Scheduled",
         label: "Interviews",
         cls: "pipeline-interview",
         count: source.interviews ?? byStatus["Interview Scheduled"] ?? 0
       },
-      { status: "Hired", label: "Hired", cls: "pipeline-hired", count: byStatus.Hired ?? 0 },
+      {
+        status: "Selected",
+        label: "Selected",
+        cls: "pipeline-hired",
+        count: source.selected ?? (byStatus.Selected ?? 0) + (byStatus.Hired ?? 0)
+      },
       { status: "Rejected", label: "Rejected", cls: "pipeline-rejected", count: byStatus.Rejected ?? 0 }
     ];
   }
@@ -494,7 +511,7 @@
       { label: "Applications", value: stats.totalApplications, sub: "Total received", icon: EMPLOYER_STAT_ICONS.applications, accent: "blue" },
       { label: "Under review", value: stats.underReview, sub: "Awaiting decision", icon: EMPLOYER_STAT_ICONS.review, accent: "amber" },
       { label: "Interviews", value: stats.interviews, sub: "Scheduled conversations", icon: EMPLOYER_STAT_ICONS.interview, accent: "purple" },
-      { label: "Hired", value: stats.hired, sub: "Successful offers", icon: EMPLOYER_STAT_ICONS.hired, accent: "green" }
+      { label: "Selected", value: stats.selected, sub: "Successful offers", icon: EMPLOYER_STAT_ICONS.hired, accent: "green" }
     ];
 
     overviewStats.innerHTML = cards
@@ -684,6 +701,9 @@
     jobLocation.value = job.location || "";
     jobType.value = job.type || "";
     jobCategory.value = JOB_CATEGORIES.includes(job.category) ? job.category : "";
+    jobExperienceLevel.value = JOB_EXPERIENCE_LEVELS.includes(job.experienceLevel)
+      ? job.experienceLevel
+      : "";
     jobSalary.value = job.salary || "";
     jobDeadline.value = toDateInputValue(job.deadline);
     jobDescription.value = job.description || "";
@@ -703,6 +723,7 @@
     jobLocation,
     jobType,
     jobCategory,
+    jobExperienceLevel,
     jobSalary,
     jobDeadline,
     jobDescription,
@@ -728,6 +749,7 @@
       location: jobLocation.value.trim(),
       type: jobType.value.trim(),
       category: jobCategory.value,
+      experienceLevel: jobExperienceLevel.value,
       salary: jobSalary.value.trim(),
       description: jobDescription.value.trim(),
       requirements: jobRequirements.value.trim()
@@ -1049,6 +1071,13 @@
     if (applicationsState.job) params.job = applicationsState.job;
     if (applicationsState.status) params.status = applicationsState.status;
 
+    applicationsSummary.textContent = "Loading applications...";
+    applicationsTable.innerHTML = `
+      <tr>
+        <td colspan="5" class="empty-cell">Loading applications...</td>
+      </tr>`;
+    JobPortalUI.renderPagination(applicationsTablePagination, null, () => {});
+
     try {
       const data = await JobPortalAPI.getEmployerApplications(params);
       const applications = data.applications || [];
@@ -1117,10 +1146,15 @@
               <td><span class="${JobPortalUI.statusClass(item.status)}">${esc(item.status)}</span></td>
               <td>
                 <select class="status-select" data-application-id="${esc(item.id)}" data-previous="${esc(item.status)}" aria-label="Update status for ${esc(name)}">
-                  ${APPLICATION_STATUSES.map(
-                    (status) =>
-                      `<option value="${esc(status)}" ${status === item.status ? "selected" : ""}>${esc(status)}</option>`
-                  ).join("")}
+                  ${(APPLICATION_STATUSES.includes(item.status)
+                    ? APPLICATION_STATUSES
+                    : [...APPLICATION_STATUSES, item.status]
+                  )
+                    .map(
+                      (status) =>
+                        `<option value="${esc(status)}" ${status === item.status ? "selected" : ""}>${esc(status)}</option>`
+                    )
+                    .join("")}
                 </select>
               </td>
             </tr>`;
@@ -1248,11 +1282,6 @@
         <h4>About</h4>
         <p>${esc(profile.bio || "No summary added.")}</p>
       </div>
-      ${
-        application.coverLetter
-          ? `<div class="modal-block cover-letter-block"><h4>Cover letter</h4><p>${esc(application.coverLetter)}</p></div>`
-          : ""
-      }
       <div class="modal-block resume-block">
         <h4>Resume</h4>
         ${

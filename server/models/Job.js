@@ -1,5 +1,5 @@
 const mongoose = require("mongoose");
-const { JOB_CATEGORIES, JOB_STATUSES } = require("../constants");
+const { JOB_CATEGORIES, JOB_STATUSES, JOB_EXPERIENCE_LEVELS } = require("../constants");
 
 const jobSchema = new mongoose.Schema(
   {
@@ -38,6 +38,12 @@ const jobSchema = new mongoose.Schema(
       type: String,
       required: [true, "Category is required."],
       enum: { values: JOB_CATEGORIES, message: "Invalid job category." }
+    },
+    experienceLevel: {
+      type: String,
+      enum: [...JOB_EXPERIENCE_LEVELS, "Not Specified"],
+      default: "Not Specified",
+      trim: true
     },
     salary: {
       type: String,
@@ -83,6 +89,10 @@ const jobSchema = new mongoose.Schema(
 jobSchema.index({ status: 1, deadline: 1, createdAt: -1 });
 jobSchema.index({ employer: 1, createdAt: -1 });
 jobSchema.index({ category: 1, status: 1 });
+jobSchema.index({ status: 1, flagged: 1, deadline: 1, createdAt: -1 });
+jobSchema.index({ status: 1, experienceLevel: 1, createdAt: -1 });
+jobSchema.index({ status: 1, type: 1, createdAt: -1 });
+jobSchema.index({ status: 1, salaryMax: -1, createdAt: -1 });
 jobSchema.index({ flagged: 1, createdAt: -1 });
 jobSchema.index({ featured: 1, createdAt: -1 });
 jobSchema.index(

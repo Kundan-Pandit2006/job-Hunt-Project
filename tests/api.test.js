@@ -1069,6 +1069,12 @@ test("employer can create jobs and validation is enforced", async () => {
     .send(jobPayload({ category: "Not A Category" }));
   assert.equal(invalidCategory.status, 422);
 
+  const invalidExperience = await request(app)
+    .post("/api/jobs")
+    .set(auth(employer.token))
+    .send(jobPayload({ experienceLevel: "Galaxy Wizard" }));
+  assert.equal(invalidExperience.status, 422);
+
   const shortDescription = await request(app)
     .post("/api/jobs")
     .set(auth(employer.token))
@@ -1114,6 +1120,7 @@ test("public job listing supports search, filters, sorting and pagination", asyn
     companyName: "Alpha Tech",
     location: "Bangalore",
     category: "Frontend Development",
+    experienceLevel: "Entry Level",
     type: "Full Time",
     salary: "8-12 LPA",
     requirements: "React, JavaScript, CSS"
@@ -1123,6 +1130,7 @@ test("public job listing supports search, filters, sorting and pagination", asyn
     companyName: "Alpha Tech",
     location: "Hyderabad",
     category: "Backend Development",
+    experienceLevel: "Senior Level",
     type: "Full Time",
     salary: "12-18 LPA",
     requirements: "Node.js, MongoDB, REST APIs"
@@ -1132,6 +1140,7 @@ test("public job listing supports search, filters, sorting and pagination", asyn
     companyName: "Beta Soft",
     location: "Remote",
     category: "Data Science",
+    experienceLevel: "Internship",
     type: "Internship",
     salary: "30000/month",
     requirements: "Python, SQL, Pandas"
@@ -1170,10 +1179,43 @@ test("public job listing supports search, filters, sorting and pagination", asyn
   const bySalary = await request(app).get("/api/jobs").query({ minSalary: "10" });
   assert.deepEqual(new Set(bySalary.body.jobs.map((j) => j.id)), new Set([job1.id, job2.id]));
 
+  const byMaxSalary = await request(app).get("/api/jobs").query({ maxSalary: "10" });
+  assert.deepEqual(new Set(byMaxSalary.body.jobs.map((j) => j.id)), new Set([job1.id, job3.id]));
+
+  const byExperience = await request(app).get("/api/jobs").query({ experienceLevel: "Senior Level" });
+  assert.deepEqual(byExperience.body.jobs.map((j) => j.id), [job2.id]);
+
+  const bySalaryRange = await request(app)
+    .get("/api/jobs")
+    .query({ minSalary: "8", maxSalary: "12" });
+  assert.deepEqual(new Set(bySalaryRange.body.jobs.map((j) => j.id)), new Set([job1.id, job2.id]));
+
   const combined = await request(app)
     .get("/api/jobs")
     .query({ company: "alpha", location: "bangalore", category: "Frontend Development" });
   assert.deepEqual(combined.body.jobs.map((j) => j.id), [job1.id]);
+
+  const combinedAll = await request(app)
+    .get("/api/jobs")
+    .query({
+      location: "hyderabad",
+      type: "full",
+      experienceLevel: "Senior Level",
+      minSalary: "12",
+      maxSalary: "18"
+    });
+  assert.deepEqual(combinedAll.body.jobs.map((j) => j.id), [job2.id]);
+
+  const filteredPage1 = await request(app)
+    .get("/api/jobs")
+    .query({ company: "alpha", page: 1, limit: 1, sort: "title-asc" });
+  const filteredPage2 = await request(app)
+    .get("/api/jobs")
+    .query({ company: "alpha", page: 2, limit: 1, sort: "title-asc" });
+  assert.equal(filteredPage1.body.jobs[0].id, job2.id);
+  assert.equal(filteredPage2.body.jobs[0].id, job1.id);
+  assert.equal(filteredPage2.body.pagination.total, 2);
+  assert.equal(filteredPage2.body.pagination.page, 2);
 
   const keyword = await request(app).get("/api/jobs").query({ q: "mongodb" });
   assert.deepEqual(keyword.body.jobs.map((j) => j.id), [job2.id]);
@@ -1535,6 +1577,269 @@ test("application lifecycle: apply, duplicate rules, employer pipeline, notifica
     .get(`/api/users/${applicant.user.id}/resume`)
     .set(auth(employer.token));
   assert.equal(resume.status, 200);
+});
+
+test("application emails use Brevo, avoid duplicates and tolerate delivery failures", async () => {
+  const employer = await makeAccount({
+    role: "employer",
+    name: "Notify Co",
+    email: "recruiter-notify@example.com"
+  });
+  const applicant = await makeAccount({
+    role: "applicant",
+    name: "Notify Applicant",
+    email: "applicant-notify@example.com"
+  });
+  const job = await createJob(employer.token, {
+    title: "Email Test Engineer",
+    companyName: "Notify Co"
+  });
+  await uploadResume(applicant.token);
+
+  const previousProvider = config.emailProvider;
+  const previousKey = config.brevoApiKey;
+  const previousFrom = config.emailFrom;
+  const originalFetch = global.fetch;
+  const originalConsoleError = console.error;
+  const apiKey = "xkeysib-application-secret-key";
+  const payloads = [];
+  const errorLogs = [];
+  let failNext = false;
+
+  config.emailProvider = "brevo";
+  config.brevoApiKey = apiKey;
+  config.emailFrom = "JobHunt <no-reply@jobhunt.test>";
+  console.error = (...args) => errorLogs.push(args.join(" "));
+  global.fetch = async (url, options) => {
+    assert.equal(url, "https://api.brevo.com/v3/smtp/email");
+    assert.equal(options.headers["api-key"], apiKey);
+    if (failNext) {
+      return {
+        ok: false,
+        status: 503,
+        text: async () =>
+          JSON.stringify({
+            code: "unavailable",
+            message: `Provider failed for ${applicant.email} using ${apiKey}`
+          })
+      };
+    }
+    payloads.push(JSON.parse(options.body));
+    return {
+      ok: true,
+      status: 201,
+      json: async () => ({ messageId: `<notification-${payloads.length}@brevo>` })
+    };
+  };
+
+  try {
+    const applied = await applyToJob(applicant.token, job.id);
+    assert.equal(applied.status, 201);
+    assert.equal(payloads.length, 2);
+
+    const applicantMail = payloads.find((mail) => mail.to[0].email === applicant.email);
+    assert.ok(applicantMail);
+    assert.match(applicantMail.subject, /Application submitted: Email Test Engineer at Notify Co/);
+    assert.match(applicantMail.textContent, /submitted successfully/);
+    assert.match(applicantMail.textContent, /Applicant-dashboard\.html#applications/);
+
+    const recruiterMail = payloads.find((mail) => mail.to[0].email === employer.email);
+    assert.ok(recruiterMail);
+    assert.match(recruiterMail.subject, /New application for Email Test Engineer/);
+    assert.match(recruiterMail.textContent, /Notify Applicant/);
+    assert.match(recruiterMail.textContent, /employer-dashboard\.html#applications/);
+
+    const duplicate = await applyToJob(applicant.token, job.id);
+    assert.equal(duplicate.status, 409);
+    assert.equal(payloads.length, 2);
+
+    const applicationId = applied.body.application.id;
+    const updated = await request(app)
+      .patch(`/api/applications/${applicationId}/status`)
+      .set(auth(employer.token))
+      .send({ status: "Interview Scheduled", note: "Technical round <b>Friday</b>" });
+    assert.equal(updated.status, 200);
+    assert.equal(payloads.length, 3);
+
+    const statusMail = payloads[2];
+    assert.equal(statusMail.to[0].email, applicant.email);
+    assert.match(statusMail.subject, /Application update: Email Test Engineer is now Interview Scheduled/);
+    assert.match(statusMail.textContent, /Technical round <b>Friday<\/b>/);
+    assert.match(statusMail.htmlContent, /Technical round &lt;b&gt;Friday&lt;\/b&gt;/);
+    assert.match(statusMail.htmlContent, /Applicant-dashboard\.html#applications/);
+
+    const applicantNotes = await request(app)
+      .get("/api/notifications")
+      .set(auth(applicant.token));
+    assert.equal(applicantNotes.body.unreadCount, 1);
+
+    const unchanged = await request(app)
+      .patch(`/api/applications/${applicationId}/status`)
+      .set(auth(employer.token))
+      .send({ status: "Interview Scheduled" });
+    assert.equal(unchanged.status, 200);
+    assert.equal(payloads.length, 3);
+    const unchangedNotes = await request(app)
+      .get("/api/notifications")
+      .set(auth(applicant.token));
+    assert.equal(unchangedNotes.body.unreadCount, 1);
+
+    failNext = true;
+    const shortlisted = await request(app)
+      .patch(`/api/applications/${applicationId}/status`)
+      .set(auth(employer.token))
+      .send({ status: "Shortlisted", note: "Moving to the next round" });
+    assert.equal(shortlisted.status, 200);
+    assert.equal(shortlisted.body.application.status, "Shortlisted");
+    assert.equal(shortlisted.body.application.timeline.length, 3);
+    assert.ok(errorLogs.some((line) => /Failed to send application status email/.test(line)));
+    assert.equal(errorLogs.join("\n").includes(applicant.email), false);
+    assert.equal(errorLogs.join("\n").includes(apiKey), false);
+
+    const afterFailureNotes = await request(app)
+      .get("/api/notifications")
+      .set(auth(applicant.token));
+    assert.equal(afterFailureNotes.body.unreadCount, 2);
+  } finally {
+    config.emailProvider = previousProvider;
+    config.brevoApiKey = previousKey;
+    config.emailFrom = previousFrom;
+    global.fetch = originalFetch;
+    console.error = originalConsoleError;
+  }
+});
+
+test("application tracking supports new statuses, timeline history and legacy statuses", async () => {
+  const employer = await makeAccount({ role: "employer", name: "Tracking Co" });
+  const applicant = await createApplicantWithResume();
+  const job = await createJob(employer.token, {
+    title: "Tracking Role",
+    companyName: "Tracking Co"
+  });
+  const secondJob = await createJob(employer.token, {
+    title: "Legacy Status Role",
+    companyName: "Tracking Co"
+  });
+
+  const applied = await applyToJob(applicant.token, job.id);
+  assert.equal(applied.status, 201);
+  const applicationId = applied.body.application.id;
+
+  const shortlisted = await request(app)
+    .patch(`/api/applications/${applicationId}/status`)
+    .set(auth(employer.token))
+    .send({ status: "Shortlisted", note: "Strong portfolio" });
+  assert.equal(shortlisted.status, 200);
+  assert.equal(shortlisted.body.application.status, "Shortlisted");
+
+  const interview = await request(app)
+    .patch(`/api/applications/${applicationId}/status`)
+    .set(auth(employer.token))
+    .send({ status: "Interview", note: "First interview" });
+  assert.equal(interview.status, 200);
+  assert.equal(interview.body.application.status, "Interview Scheduled");
+
+  const selected = await request(app)
+    .patch(`/api/applications/${applicationId}/status`)
+    .set(auth(employer.token))
+    .send({ status: "Selected", note: "Offer shared" });
+  assert.equal(selected.status, 200);
+  assert.equal(selected.body.application.status, "Selected");
+  assert.deepEqual(
+    selected.body.application.timeline.map((entry) => entry.status),
+    ["Applied", "Shortlisted", "Interview Scheduled", "Selected"]
+  );
+  assert.ok(selected.body.application.timeline.every((entry) => entry.changedAt));
+  assert.ok(selected.body.application.updatedAt);
+
+  const mySelected = await request(app)
+    .get("/api/applications/me")
+    .query({ status: "Selected" })
+    .set(auth(applicant.token));
+  assert.equal(mySelected.status, 200);
+  assert.equal(mySelected.body.applications.length, 1);
+  assert.equal(mySelected.body.applications[0].id, applicationId);
+  assert.equal(mySelected.body.applications[0].timeline.length, 4);
+
+  const employerSelected = await request(app)
+    .get("/api/applications/employer")
+    .query({ status: "Selected" })
+    .set(auth(employer.token));
+  assert.equal(employerSelected.status, 200);
+  assert.equal(employerSelected.body.applications.length, 1);
+
+  // Existing legacy "Hired" records remain valid, readable and grouped with Selected.
+  const legacyApplied = await applyToJob(applicant.token, secondJob.id);
+  assert.equal(legacyApplied.status, 201);
+  const legacyUpdated = await request(app)
+    .patch(`/api/applications/${legacyApplied.body.application.id}/status`)
+    .set(auth(employer.token))
+    .send({ status: "Hired", note: "Legacy offer status" });
+  assert.equal(legacyUpdated.status, 200);
+  assert.equal(legacyUpdated.body.application.status, "Hired");
+
+  const groupedSelected = await request(app)
+    .get("/api/applications/me")
+    .query({ status: "Selected" })
+    .set(auth(applicant.token));
+  assert.equal(groupedSelected.body.applications.length, 2);
+  assert.deepEqual(
+    new Set(groupedSelected.body.applications.map((item) => item.status)),
+    new Set(["Selected", "Hired"])
+  );
+
+  const dashboard = await request(app)
+    .get("/api/dashboard/applicant")
+    .set(auth(applicant.token));
+  assert.equal(dashboard.status, 200);
+  assert.equal(dashboard.body.stats.selected, 2);
+  assert.equal(dashboard.body.stats.hired, 1);
+  assert.equal(dashboard.body.stats.byStatus.Selected, 1);
+  assert.equal(dashboard.body.stats.byStatus.Hired, 1);
+});
+
+test("cover-letter input is ignored and legacy application data remains readable", async () => {
+  const employer = await makeAccount({ role: "employer", name: "Legacy Co" });
+  const applicant = await makeAccount({ role: "applicant" });
+  const job = await createJob(employer.token, { title: "Backward Compatible Role" });
+  await uploadResume(applicant.token);
+
+  const applied = await request(app)
+    .post(`/api/jobs/${job.id}/apply`)
+    .set(auth(applicant.token))
+    .send({ coverLetter: "This should not be stored." });
+  assert.equal(applied.status, 201);
+  assert.equal(Object.prototype.hasOwnProperty.call(applied.body.application, "coverLetter"), false);
+
+  const stored = await Application.collection.findOne({
+    _id: new mongoose.Types.ObjectId(applied.body.application.id)
+  });
+  assert.ok(stored);
+  assert.equal(Object.prototype.hasOwnProperty.call(stored, "coverLetter"), false);
+
+  // Existing records that still contain a legacy coverLetter field remain readable.
+  const legacyJob = await createJob(employer.token, { title: "Legacy Role" });
+  const legacyInsert = await Application.collection.insertOne({
+    job: new mongoose.Types.ObjectId(legacyJob.id),
+    applicant: new mongoose.Types.ObjectId(applicant.user.id),
+    employer: new mongoose.Types.ObjectId(employer.user.id),
+    status: "Applied",
+    coverLetter: "Legacy persisted cover letter",
+    timeline: [{ status: "Applied", changedAt: new Date(), note: "Legacy application." }],
+    createdAt: new Date(),
+    updatedAt: new Date()
+  });
+
+  const mine = await request(app).get("/api/applications/me").set(auth(applicant.token));
+  assert.equal(mine.status, 200);
+  const legacySerialized = mine.body.applications.find(
+    (item) => item.id === String(legacyInsert.insertedId)
+  );
+  assert.ok(legacySerialized);
+  assert.equal(Object.prototype.hasOwnProperty.call(legacySerialized, "coverLetter"), false);
+
+  const legacyStored = await Application.collection.findOne({ _id: legacyInsert.insertedId });
+  assert.equal(legacyStored.coverLetter, "Legacy persisted cover letter");
 });
 
 test("saved jobs: bookmark, annotate listings, duplicate handling and removal", async () => {

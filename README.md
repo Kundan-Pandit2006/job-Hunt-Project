@@ -89,25 +89,25 @@ Applicants can search and filter jobs, manage a resume, apply, save jobs, track 
 - Register, verify email through a time-limited single-use link, resend verification when needed, log in, and log out with JWT authentication and role-aware redirects.
 - Forgot-password and reset-password flow from the login page with single-use email links, secure password hashing, and session invalidation after reset.
 - Dashboard overview with welcome banner, profile completeness tracker, stat cards, application pipeline, and recent activity.
-- **Open Jobs** with search, filters (location, type, category, minimum salary), sorting, pagination, active filter chips, one-click apply, save/unsave, and job reporting.
+- **Open Jobs** with search, multi-select filters (location, type, category, experience level, minimum and maximum salary), sorting, server-side pagination, active filter chips, URL-preserved filter state across pages and reloads, one-click apply, save/unsave, and job reporting.
 - **Recommended** jobs ranked by profile-skill matches, with match meter and matched-skill chips.
 - **Saved Jobs** with remove and apply actions plus a browse-jobs empty state.
-- **Application Status** table with status tabs, status filter, visual progress tracker, and pagination.
+- **Application Status** table with status tabs, status filter, visual progress tracker, expandable application history with timestamps and recruiter notes, loading/empty/error states, and pagination.
 - **Notifications** grouped by date with type icons, unread badge, mark-one-read, and mark-all-read.
 - Editable profile: name, email, current role, location, phone, experience, skills, and bio. Changing email requires verifying the new address.
 - Resume management: upload (PDF/DOC/DOCX, default 5 MB limit), view/download, replace, and delete. Stored on local disk in development and Cloudinary in production.
-- Applying requires an uploaded resume; duplicate applications to the same job are blocked.
+- Applying requires an uploaded resume; duplicate applications to the same job are blocked. Successful applications send confirmation emails to the applicant and notification emails to the recruiter.
 
 ### Recruiter (Employer)
 
 - Register, verify email through a time-limited single-use link, log in, and log out with employer defaults (hiring title and company name captured at registration).
-- Dashboard overview: posted/open/closed/expired jobs, applications, under review, interviews, hired, and recent applicants.
-- Post jobs with title, company, location, type, category, salary, optional deadline, description, requirements, and optional skills.
+- Dashboard overview: posted/open/closed/expired jobs, applications, under review, shortlisted, interviews, selected, and recent applicants.
+- Post jobs with title, company, location, type, category, optional experience level, salary, optional deadline, description, requirements, and optional skills.
 - Manage posted jobs with pagination, search, status filters (open/expired/closed), and sorting.
 - Edit, close/reopen, and delete jobs. Reopening an expired-deadline job requires setting a future deadline.
-- Review applications with filters by job and status, pagination, and inline status updates.
-- View an applicant's full profile modal (contact details, skills, bio, cover letter, resume, status timeline) and open their resume.
-- Notifications with unread badge, mark-one-read, and mark-all-read.
+- Review applications with filters by job and status, loading/empty/error states, pagination, and inline status updates (including shortlisted and selected stages; legacy hired records remain supported).
+- View an applicant's full profile modal (contact details, skills, bio, resume, status timeline) and open their resume.
+- Notifications with unread badge, mark-one-read, and mark-all-read; duplicate status updates do not create duplicate in-app or email notifications.
 - Editable company/contact profile: name, email, designation, company, location, phone, website, and bio.
 
 ### Admin
@@ -124,13 +124,13 @@ Applicants can search and filter jobs, manage a resume, apply, save jobs, track 
 ### Platform
 
 - Public landing page with hero search, featured jobs, category cards, testimonial/category sections, and newsletter subscription.
-- Public job board with search across title, company, location, category, description, requirements, and skills; filters for type, category, and minimum salary; sorting and pagination.
+- Public job board with search across title, company, location, category, description, requirements, and skills; filters for type, category, experience level, and minimum/maximum salary; sorting and server-side pagination.
 - Guests are redirected to `login.html?next=...` when they try to apply for or save a job.
 - Email verification and password-reset pages (`verify-email.html`, `forgot-password.html`, `reset-password.html`) matching the existing auth design.
-- Transactional email delivery for verification and password-reset links through the Brevo transactional email API in production, console output in development, and an in-memory capture provider in tests. Delivery failures are logged safely and handled without crashing registration or leaking account state.
+- Transactional email delivery for email verification, password reset, application confirmations, new-application recruiter alerts, and application status updates through the Brevo transactional email API in production, console output in development, and an in-memory capture provider in tests. Templates HTML-escape user-supplied content, duplicate updates are suppressed, and delivery failures are logged safely without crashing application workflows or leaking account state.
 - Role-based access control for `applicant`, `employer`, and `admin`. Unverified accounts are blocked from login and protected API routes until their email is verified.
 - Server-side validation on write endpoints, centralized error handling, and consistent JSON responses.
-- In-app notification system for new applications, status changes, and removed jobs.
+- In-app and email notifications for new applications and status changes, plus in-app notifications for removed jobs.
 - Job reporting workflow feeding the admin moderation queue.
 - Security middleware: Helmet with strict CSP, CORS allow-list, rate limiting, bcrypt password hashing, JWT expiry, logout token invalidation, and blocked-account enforcement.
 - Centralized frontend API client (`public/app-data.js`) with a runtime API URL selection in `public/config.js`.
@@ -143,10 +143,12 @@ Applicants can search and filter jobs, manage a resume, apply, save jobs, track 
 - **Email verification:** New registrations are created with `emailVerified: false` and do not receive a JWT until verified. Verification and password-reset tokens are random 32-byte values; only SHA-256 hashes are stored in MongoDB with expiry timestamps, and each token is claimed atomically for single use. Existing accounts created before this field existed and seeded accounts are treated as verified.
 - **Password reset:** `POST /api/auth/forgot-password` returns the same generic message for known and unknown emails. A successful reset hashes the new password with bcrypt, verifies the email, clears reset/verification tokens, and increments `tokenVersion` so existing sessions are invalidated.
 - **Job status:** Jobs store a base `status` (`Open`/`Closed`) and a `deadline`. The effective status is computed: `Closed` when closed by the employer, `Expired` when open but past the deadline, and `Open` otherwise. New jobs default to a deadline 30 days from creation.
-- **Salary parsing:** Strings like `8-12 LPA`, `10 LPA`, `30000/month`, or `6,00,000 per annum` are parsed into numeric LPA values (`salaryMin`/`salaryMax`) used by the minimum-salary filter and salary sorting.
+- **Salary parsing & filtering:** Strings like `8-12 LPA`, `10 LPA`, `30000/month`, or `6,00,000 per annum` are parsed into numeric LPA values (`salaryMin`/`salaryMax`) used by the minimum/maximum salary filters and salary sorting. `minSalary` keeps jobs whose `salaryMax >= minSalary`; `maxSalary` keeps jobs whose `salaryMin <= maxSalary`.
+- **Job filters:** `GET /api/jobs` supports simultaneous `title`, `company`, `location`, `type`, `category`, `experienceLevel`, `minSalary`, `maxSalary`, and keyword `q` filters with server-side pagination. Filter selections are stored in the URL on the public jobs page and preserved across page navigation and reloads.
+- **Application statuses:** New records support `Applied`, `Under Review`, `Shortlisted`, `Interview Scheduled` (also accepts `Interview` as an alias), `Rejected`, and `Selected`. Existing legacy `Hired` records remain readable, editable, and are grouped with `Selected` for filtering and dashboard counts.
 - **Skills:** Job skills come from the optional `skills` field or are derived from the `requirements` text when omitted.
 - **Resumes:** Uploads are handled in memory, validated by extension/MIME/size, and stored through a storage adapter. Development uses randomized filenames in `UPLOAD_DIR`; production uses Cloudinary authenticated raw assets with the public ID, URL, and metadata stored on the user record. Applicants can access their own resume; employers can access the resume of an applicant who applied to one of their jobs. Other users receive `403`/`404`.
-- **Notifications:** Created when an applicant applies (to the employer), when an application status changes (to the applicant), and when a job with applications is deleted (to affected applicants).
+- **Notifications:** In-app notifications are created when an applicant applies (to the employer), when an application status changes (to the applicant), and when a job with applications is deleted (to affected applicants). Application confirmation, new-applicant recruiter, and application-status emails are sent through the configured email provider; unchanged or duplicate status updates are skipped, and email failures are safely logged and swallowed so the application workflow still succeeds.
 - **Recommendations:** `GET /api/jobs/recommended` matches profile skills against open jobs using normalized keyword matching, not semantic/AI matching. Title/category matches score `2`; requirements/skills/description matches score `1`. Jobs with score `0` are excluded, and results are ordered by score then newest first. If no skills are listed, the API returns `basedOnSkills: false` with a prompt to add skills.
 
 ---
@@ -417,7 +419,7 @@ Configure these environment variables on Render (and redeploy after changing the
 | `BCRYPT_ROUNDS` | `10` |
 
 - Do not set `PORT`; Render provides it automatically.
-- **Email delivery:** `EMAIL_PROVIDER=brevo` requires `BREVO_API_KEY` and `EMAIL_FROM` in production or the server refuses to start. Verify a sender/domain in Brevo before relying on verification and reset emails. `EMAIL_FROM` accepts either a plain address or a `Display Name <address>` value.
+- **Email delivery:** `EMAIL_PROVIDER=brevo` requires `BREVO_API_KEY` and `EMAIL_FROM` in production or the server refuses to start. Verify a sender/domain in Brevo before relying on verification, reset, application confirmation, recruiter new-application, and application-status emails. `EMAIL_FROM` accepts either a plain address or a `Display Name <address>` value.
 - **Resume uploads:** `RESUME_STORAGE` defaults to `cloudinary` in production and requires all three Cloudinary credentials. Resumes are uploaded as authenticated raw assets, and the backend streams downloads through signed Cloudinary URLs. This removes the Render free-tier ephemeral-disk dependency. If you explicitly choose `RESUME_STORAGE=local` instead, attach a persistent disk and set `UPLOAD_DIR`.
 - Updating `render.yaml` alone does not update an already-created Render service; set the new variables in **Render Dashboard → Environment** and trigger a redeploy.
 - **Admin account:** production seed runs skip admin creation. Create the production admin through a controlled process/database operation, not from shared demo credentials.
@@ -498,12 +500,10 @@ You can also deploy the whole app (API + static frontend) as one Node service on
 
 ## Known Limitations
 
-- Cover-letter input is not exposed in the UI yet (the API accepts an optional `coverLetter`, and the employer profile modal displays it when present).
 - The employer applications job filter loads up to the 50 most recent jobs (`limit=50` API cap); employers with more than 50 jobs would need a searchable job filter or dedicated endpoint.
 - Production resume storage defaults to Cloudinary and requires real credentials and a live upload/download/delete verification; the repository tests cover the provider boundary with a mocked Cloudinary adapter.
-- Cloudinary/Brevo live delivery cannot be verified without project credentials; email content/token flows are covered with the in-memory test provider and mocked Brevo provider tests.
+- Cloudinary/Brevo live delivery cannot be verified without project credentials; email content/token/application notification flows are covered with the in-memory test provider and mocked Brevo provider tests.
 - Recommendations are skill-keyword based (normalized keyword matching and scoring), not semantic/ML-based.
-- In-app notifications exist for application events; transactional emails currently cover account verification and password reset only. Email notifications for applications, status changes, interviews, and recruiter updates are not implemented yet.
 - Local Docker quick start defaults to console email and local disk storage; configure Brevo and Cloudinary (or equivalent) before using it for real public traffic.
 - Legacy files `public/Applicant-dashboard.css` and `public/employer-dashboard.css` remain in the repository for reference but are not linked by current pages.
 
@@ -513,7 +513,7 @@ You can also deploy the whole app (API + static frontend) as one Node service on
 
 > These features are **planned and not implemented yet**. The current application uses keyword/skill-based recommendations and has no AI-powered features.
 
-- **Email notifications:** application submitted, application status changes, interview invitations, and recruiter updates (registration/verification/reset emails are implemented).
+- **Notification preferences & digests:** per-user email preferences, unsubscribe controls, and scheduled recruiter digests.
 - **AI resume analysis:** parse resumes to extract skills, summarize candidate strengths, and suggest profile improvements.
 - **Semantic job recommendations:** replace keyword matching with embedding-based semantic matching between candidate profiles and job descriptions.
 - **AI career assistant:** conversational guidance for job seekers on roles, skill gaps, and application preparation.

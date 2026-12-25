@@ -42,8 +42,10 @@ async function getApplicantDashboard(req, res) {
       totalApplications,
       byStatus,
       underReview: byStatus["Under Review"],
+      shortlisted: byStatus.Shortlisted,
       interviews: byStatus["Interview Scheduled"],
       hired: byStatus.Hired,
+      selected: byStatus.Selected + byStatus.Hired,
       rejected: byStatus.Rejected,
       savedJobs,
       openJobs
@@ -108,7 +110,9 @@ async function getEmployerDashboard(req, res) {
       expiredJobs,
       totalApplications,
       interviews: byStatus["Interview Scheduled"],
+      shortlisted: byStatus.Shortlisted,
       hired: byStatus.Hired,
+      selected: byStatus.Selected + byStatus.Hired,
       underReview: byStatus["Under Review"],
       rejected: byStatus.Rejected,
       byStatus

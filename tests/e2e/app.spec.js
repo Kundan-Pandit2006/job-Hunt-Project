@@ -129,6 +129,27 @@ test.describe("JobHunt end-to-end flows", () => {
     await expect(page).not.toHaveURL(/title=/);
     await expect(page.locator("#jobsList .job-card").first()).toBeVisible();
 
+    await page.selectOption("#jobsFilterExperienceLevel", "Mid Level");
+    await page.locator('#jobsFilters [data-filter-role="apply"]').click();
+    await expect(page).toHaveURL(/experienceLevel=Mid(\+|%20)Level/);
+    await expect(page.locator("#jobsList .job-card")).toHaveCount(1);
+    await expect(page.locator("#jobsList .job-card h3")).toHaveText("Backend Developer");
+
+    // Filter state survives a page reload through the URL.
+    await page.reload();
+    await expect(page.locator("#jobsFilterExperienceLevel")).toHaveValue("Mid Level");
+    await expect(page.locator("#jobsList .job-card h3")).toHaveText("Backend Developer");
+
+    await page.locator('#jobsFilters [data-filter-role="reset"]').click();
+    await page.fill("#jobsFilterMaxSalary", "7");
+    await page.locator('#jobsFilters [data-filter-role="apply"]').click();
+    await expect(page).toHaveURL(/maxSalary=7/);
+    await expect(page.locator("#jobsList .job-card h3")).toHaveText("Data Analyst Intern");
+
+    await page.locator('#jobsFilters [data-filter-role="reset"]').click();
+    await expect(page).not.toHaveURL(/maxSalary=/);
+    await expect(page.locator("#jobsList .job-card").first()).toBeVisible();
+
     await page
       .locator("#jobsList .job-card")
       .first()
@@ -344,8 +365,7 @@ test.describe("JobHunt end-to-end flows", () => {
     });
     await uploadResumeViaApi(request, applicant.token);
     const applyResponse = await request.post(`/api/jobs/${jobId}/apply`, {
-      headers: { Authorization: `Bearer ${applicant.token}` },
-      data: { coverLetter: "Excited about this role." }
+      headers: { Authorization: `Bearer ${applicant.token}` }
     });
     expect(applyResponse.status(), await applyResponse.text()).toBe(201);
 
@@ -365,7 +385,7 @@ test.describe("JobHunt end-to-end flows", () => {
     await expect(page.locator("#applicantModal")).toBeVisible();
     await expect(page.locator("#applicantModalTitle")).toHaveText("Jamie Candidate");
     await expect(page.locator("#applicantModalBody")).toContainText("resume.pdf");
-    await expect(page.locator("#applicantModalBody")).toContainText("Excited about this role.");
+    await expect(page.locator("#applicantModalBody")).not.toContainText("Cover letter");
     await expect(page.locator('#applicantModalBody [data-action="open-applicant-resume"]')).toBeVisible();
     await page.locator("#applicantModalBody").getByRole("button", { name: "View Resume" }).click();
     await expect(page.locator('#applicantModalBody [data-action="open-applicant-resume"]')).toBeEnabled();
@@ -437,6 +457,10 @@ test.describe("JobHunt end-to-end flows", () => {
     const row = page.locator("#applicationsTable tr", { hasText: job.title });
     await expect(row).toBeVisible();
     await expect(row.locator(".status")).toHaveText("Interview Scheduled");
+    await row.locator(".application-history summary").click();
+    await expect(row.locator(".history-list")).toContainText("Applied");
+    await expect(row.locator(".history-list")).toContainText("Interview Scheduled");
+    await expect(row.locator(".history-list")).toContainText("Please pick a slot.");
 
     await page.selectOption("#applicationStatusFilter", "Interview Scheduled");
     await expect(page.locator("#applicationsTable tr", { hasText: job.title })).toBeVisible();

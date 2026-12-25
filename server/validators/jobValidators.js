@@ -1,6 +1,11 @@
 const { body, param } = require("express-validator");
 const { validate } = require("../middleware/validate");
-const { JOB_CATEGORIES, JOB_STATUSES, APPLICATION_STATUSES } = require("../constants");
+const {
+  JOB_CATEGORIES,
+  JOB_STATUSES,
+  JOB_EXPERIENCE_LEVELS,
+  APPLICATION_STATUS_INPUTS
+} = require("../constants");
 const { isValidDeadlineString } = require("../utils/dates");
 
 const skillsValidator = body("skills")
@@ -58,6 +63,10 @@ const createJobValidators = [
     .bail()
     .isIn(JOB_CATEGORIES)
     .withMessage("Please choose a valid job category."),
+  body("experienceLevel")
+    .optional({ values: "falsy" })
+    .isIn(JOB_EXPERIENCE_LEVELS)
+    .withMessage(`Experience level must be one of: ${JOB_EXPERIENCE_LEVELS.join(", ")}.`),
   body("salary")
     .optional({ values: "null" })
     .isString()
@@ -126,6 +135,10 @@ const updateJobValidators = [
     .isLength({ min: 2, max: 40 })
     .withMessage("Job type must be between 2 and 40 characters."),
   body("category").optional().isIn(JOB_CATEGORIES).withMessage("Please choose a valid job category."),
+  body("experienceLevel")
+    .optional({ values: "falsy" })
+    .isIn(JOB_EXPERIENCE_LEVELS)
+    .withMessage(`Experience level must be one of: ${JOB_EXPERIENCE_LEVELS.join(", ")}.`),
   body("salary")
     .optional({ values: "null" })
     .isString()
@@ -158,14 +171,6 @@ const updateJobValidators = [
 
 const applyValidators = [
   param("id").isMongoId().withMessage("Invalid job identifier."),
-  body("coverLetter")
-    .optional({ values: "null" })
-    .isString()
-    .withMessage("Cover letter must be text.")
-    .bail()
-    .trim()
-    .isLength({ max: 2000 })
-    .withMessage("Cover letter cannot exceed 2000 characters."),
   validate
 ];
 
@@ -175,8 +180,8 @@ const updateApplicationStatusValidators = [
     .exists({ checkFalsy: true })
     .withMessage("Status is required.")
     .bail()
-    .isIn(APPLICATION_STATUSES)
-    .withMessage(`Status must be one of: ${APPLICATION_STATUSES.join(", ")}.`),
+    .isIn(APPLICATION_STATUS_INPUTS)
+    .withMessage(`Status must be one of: ${APPLICATION_STATUS_INPUTS.join(", ")}.`),
   body("note")
     .optional({ values: "null" })
     .isString()

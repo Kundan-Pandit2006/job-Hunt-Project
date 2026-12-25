@@ -33,12 +33,6 @@ const applicationSchema = new mongoose.Schema(
       enum: APPLICATION_STATUSES,
       default: "Applied"
     },
-    coverLetter: {
-      type: String,
-      default: "",
-      trim: true,
-      maxlength: 2000
-    },
     timeline: { type: [timelineSchema], default: [] }
   },
   { timestamps: true }
@@ -47,6 +41,7 @@ const applicationSchema = new mongoose.Schema(
 // One application per applicant per job (also enforced in the controller).
 applicationSchema.index({ job: 1, applicant: 1 }, { unique: true });
 applicationSchema.index({ applicant: 1, createdAt: -1 });
+applicationSchema.index({ applicant: 1, status: 1, createdAt: -1 });
 applicationSchema.index({ employer: 1, createdAt: -1 });
 applicationSchema.index({ employer: 1, status: 1 });
 applicationSchema.index({ job: 1, status: 1 });

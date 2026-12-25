@@ -19,7 +19,9 @@
         location: params.get("location") || "",
         type: params.get("type") || "",
         category: params.get("category") || "",
+        experienceLevel: params.get("experienceLevel") || "",
         minSalary: params.get("minSalary") || "",
+        maxSalary: params.get("maxSalary") || "",
         sort: params.get("sort") || "newest"
       },
       page: Math.max(1, Number.parseInt(params.get("page") || "1", 10) || 1)

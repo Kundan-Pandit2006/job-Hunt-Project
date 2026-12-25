@@ -2,11 +2,27 @@ const mongoose = require("mongoose");
 const Application = require("../models/Application");
 const Job = require("../models/Job");
 const Notification = require("../models/Notification");
+const User = require("../models/User");
 const ApiError = require("../utils/ApiError");
 const { getPagination, buildPagination } = require("../utils/pagination");
 const { serializeApplication, effectiveJobStatus } = require("../utils/serializers");
 const { hasResume } = require("../services/resumeStorage");
-const { APPLICATION_STATUSES, NOTIFICATION_TYPES } = require("../constants");
+const {
+  sendApplicationConfirmationEmail,
+  sendNewApplicationEmail,
+  sendApplicationStatusEmail
+} = require("../services/applicationEmails");
+const {
+  APPLICATION_STATUSES,
+  NOTIFICATION_TYPES,
+  normalizeApplicationStatus
+} = require("../constants");
+
+function activeStatusQuery(status) {
+  if (!status || !APPLICATION_STATUSES.includes(status)) return null;
+  if (status === "Selected") return { $in: ["Selected", "Hired"] };
+  return status;
+}
 
 async function notifySafely(payload) {
   try {
@@ -33,7 +49,6 @@ async function applyToJob(req, res) {
     throw ApiError.conflict("You have already applied for this job.");
   }
 
-  const coverLetter = typeof req.body.coverLetter === "string" ? req.body.coverLetter.trim() : "";
   let application;
 
   try {
@@ -42,7 +57,6 @@ async function applyToJob(req, res) {
       applicant: req.user._id,
       employer: job.employer,
       status: "Applied",
-      coverLetter,
       timeline: [{ status: "Applied", changedAt: new Date(), note: "Application submitted." }]
     });
   } catch (error) {
@@ -52,14 +66,22 @@ async function applyToJob(req, res) {
     throw error;
   }
 
-  await notifySafely({
-    recipient: job.employer,
-    type: NOTIFICATION_TYPES.APPLICATION_SUBMITTED,
-    title: "New application received",
-    message: `${req.user.name} applied for ${job.title}.`,
-    job: job._id,
-    application: application._id
-  });
+  const recruiter = await User.findById(job.employer)
+    .select("name email companyName")
+    .lean();
+
+  await Promise.allSettled([
+    notifySafely({
+      recipient: job.employer,
+      type: NOTIFICATION_TYPES.APPLICATION_SUBMITTED,
+      title: "New application received",
+      message: `${req.user.name} applied for ${job.title}.`,
+      job: job._id,
+      application: application._id
+    }),
+    sendApplicationConfirmationEmail({ applicant: req.user, job }),
+    sendNewApplicationEmail({ recruiter, applicant: req.user, job })
+  ]);
 
   res.status(201).json({
     success: true,
@@ -72,8 +94,9 @@ async function getMyApplications(req, res) {
   const { page, limit, skip } = getPagination(req.query, 10);
   const query = { applicant: req.user._id };
 
-  if (req.query.status && APPLICATION_STATUSES.includes(req.query.status)) {
-    query.status = req.query.status;
+  const statusFilter = activeStatusQuery(req.query.status);
+  if (statusFilter) {
+    query.status = statusFilter;
   }
 
   const [docs, total] = await Promise.all([
@@ -101,8 +124,9 @@ async function getEmployerApplications(req, res) {
   const { page, limit, skip } = getPagination(req.query, 10);
   const query = { employer: req.user._id };
 
-  if (req.query.status && APPLICATION_STATUSES.includes(req.query.status)) {
-    query.status = req.query.status;
+  const statusFilter = activeStatusQuery(req.query.status);
+  if (statusFilter) {
+    query.status = statusFilter;
   }
   if (req.query.job && mongoose.isValidObjectId(req.query.job)) {
     query.job = req.query.job;
@@ -144,7 +168,7 @@ async function updateApplicationStatus(req, res) {
     throw ApiError.forbidden("You can only update applications for your own job postings.");
   }
 
-  const nextStatus = req.body.status;
+  const nextStatus = normalizeApplicationStatus(req.body.status);
   const note = typeof req.body.note === "string" ? req.body.note.trim() : "";
 
   if (application.status === nextStatus) {
@@ -161,23 +185,50 @@ async function updateApplicationStatus(req, res) {
     });
   }
 
-  application.status = nextStatus;
-  application.timeline.push({ status: nextStatus, changedAt: new Date(), note });
-  await application.save();
+  const updated = await Application.findOneAndUpdate(
+    { _id: application._id, employer: req.user._id, status: application.status },
+    {
+      $set: { status: nextStatus },
+      $push: { timeline: { status: nextStatus, changedAt: new Date(), note } }
+    },
+    { returnDocument: "after", runValidators: true }
+  );
 
-  const populated = await Application.findById(application._id).populate("job").populate("applicant");
+  if (!updated) {
+    const current = await Application.findById(application._id)
+      .populate("job")
+      .populate("applicant");
+    if (!current) throw ApiError.notFound("Application not found.");
+    if (current.status === nextStatus) {
+      return res.json({
+        success: true,
+        message: "Application status is unchanged.",
+        application: serializeApplication(current, {
+          job: current.job,
+          applicant: current.applicant
+        })
+      });
+    }
+    throw ApiError.conflict("Application status changed concurrently. Please refresh and try again.");
+  }
+
+  const populated = await Application.findById(updated._id).populate("job").populate("applicant");
   const job = populated.job && typeof populated.job.title === "string" ? populated.job : null;
+  const applicant = populated.applicant && populated.applicant.email ? populated.applicant : null;
 
-  await notifySafely({
-    recipient: application.applicant,
-    type: NOTIFICATION_TYPES.APPLICATION_STATUS,
-    title: `Application status updated: ${nextStatus}`,
-    message: `Your application for ${job ? job.title : "a role"}${
-      job ? ` at ${job.companyName}` : ""
-    } is now "${nextStatus}".`,
-    job: job ? job._id : null,
-    application: application._id
-  });
+  await Promise.allSettled([
+    notifySafely({
+      recipient: application.applicant,
+      type: NOTIFICATION_TYPES.APPLICATION_STATUS,
+      title: `Application status updated: ${nextStatus}`,
+      message: `Your application for ${job ? job.title : "a role"}${
+        job ? ` at ${job.companyName}` : ""
+      } is now "${nextStatus}".`,
+      job: job ? job._id : null,
+      application: application._id
+    }),
+    sendApplicationStatusEmail({ applicant, job, status: nextStatus, note })
+  ]);
 
   return res.json({
     success: true,

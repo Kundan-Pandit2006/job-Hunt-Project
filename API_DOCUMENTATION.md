@@ -136,6 +136,7 @@ Job object shape:
   "location": "Bangalore",
   "type": "Full Time",
   "category": "Frontend Development",
+  "experienceLevel": "Entry Level",
   "salary": "8-12 LPA",
   "salaryMin": 8,
   "salaryMax": 12,
@@ -155,16 +156,18 @@ Job categories (must match between API validation and the frontend):
 
 `Software Development`, `Frontend Development`, `Backend Development`, `Data Science`, `Cloud & DevOps`, `UI/UX Design`, `Mobile Development`, `QA & Testing`, `Digital Marketing`, `Sales & Business`, `Other`.
 
+Job experience levels: `Internship`, `Entry Level`, `Mid Level`, `Senior Level`, `Lead`. Jobs without a selected level return `"Not Specified"`.
+
 | Method | Endpoint | Auth | Query / Body | Description |
 | --- | --- | --- | --- | --- |
-| `GET` | `/api/jobs` | Public (optional auth) | `title`, `company`, `location`, `type`, `category`, `minSalary`, `q`, `sort`, `page`, `limit` | List open, non-expired, non-flagged jobs. Text filters are case-insensitive partial matches; `minSalary` keeps jobs whose `salaryMax >= minSalary` (LPA); `q` searches across title, company, location, category, description, requirements and skills. `sort` is one of `newest` (default), `oldest`, `salary-high`, `salary-low`, `title-asc`. When an applicant token is sent, each job includes `isSaved` and `hasApplied`. Jobs include `featured` and `flagged` flags. Returns `{ jobs, pagination }`. |
+| `GET` | `/api/jobs` | Public (optional auth) | `title`, `company`, `location`, `type`, `category`, `experienceLevel`, `minSalary`, `maxSalary`, `q`, `sort`, `page`, `limit` | List open, non-expired, non-flagged jobs. Text filters are case-insensitive partial matches and can be combined. `experienceLevel` matches one of the allowed job experience levels; `minSalary` keeps jobs whose `salaryMax >= minSalary` (LPA); `maxSalary` keeps jobs whose `salaryMin <= maxSalary` (LPA); `q` searches across title, company, location, category, description, requirements and skills. `sort` is one of `newest` (default), `oldest`, `salary-high`, `salary-low`, `title-asc`. When an applicant token is sent, each job includes `isSaved` and `hasApplied`. Jobs include `featured` and `flagged` flags. Returns `{ jobs, pagination }` with server-side pagination metadata (`page`, `limit`, `total`, `totalPages`, `hasNextPage`, `hasPrevPage`). |
 | `GET` | `/api/jobs/recommended` | Applicant | `page`, `limit` | Skill-based recommendations. Returns `{ jobs, pagination, basedOnSkills, message }`. |
 | `GET` | `/api/jobs/employer/me` | Employer | `status`, `q`, `sort`, `page`, `limit` | Employer's own jobs. `status` is `all` (default), `open`, `expired`, or `closed`. `q` searches title/company/location/category/type. `sort` is `newest` (default) or `oldest`. Each job includes `applicantsCount`. Returns `{ jobs, pagination }`. |
 | `GET` | `/api/jobs/:id` | Public (optional auth) | — | Single job. Applicants receive `isSaved`/`hasApplied`. Returns `{ job }`. |
-| `POST` | `/api/jobs` | Employer | Job fields | Required: `title` (2–120), `location` (2–120), `type` (2–40), `category` (from list), `description` (20–5000), `requirements` (2–3000). Optional: `companyName` (defaults to profile company/name), `salary` (max 60 chars), `deadline` (future date/ISO; defaults to +30 days), `skills` (string/array; defaults to parsed requirements). Status is set to `Open`. Returns `201` with `{ message, job }`. |
+| `POST` | `/api/jobs` | Employer | Job fields | Required: `title` (2–120), `location` (2–120), `type` (2–40), `category` (from list), `description` (20–5000), `requirements` (2–3000). Optional: `companyName` (defaults to profile company/name), `experienceLevel` (from the allowed levels; defaults to `Not Specified`), `salary` (max 60 chars), `deadline` (future date/ISO; defaults to +30 days), `skills` (string/array; defaults to parsed requirements). Status is set to `Open`. Returns `201` with `{ message, job }`. |
 | `PUT` / `PATCH` | `/api/jobs/:id` | Employer (owner) | Any job fields | Update a job. `status` may be `Open` or `Closed`. Reopening requires a future deadline. Changing `salary` recalculates the numeric range; changing `requirements`/`skills` recalculates skills. Returns `{ message, job }`. |
 | `DELETE` | `/api/jobs/:id` | Employer (owner) | — | Delete the job and its applications/saved entries; notifies affected applicants with `job_removed`. Returns `{ message }`. |
-| `POST` | `/api/jobs/:id/apply` | Applicant | `{ coverLetter? }` | Apply to an open, non-flagged job. Requires an uploaded resume; one application per applicant per job (`409` on duplicate; `400` if job is closed/expired or flagged). `coverLetter` max 2000 characters. Notifies the employer. Returns `201` with `{ message, application }`. |
+| `POST` | `/api/jobs/:id/apply` | Applicant | — | Apply to an open, non-flagged job. Requires an uploaded resume; one application per applicant per job (`409` on duplicate; `400` if job is closed/expired or flagged). Creates an employer in-app notification, sends an application confirmation email to the applicant and a new-application email to the recruiter through the configured provider; email failures are logged safely and do not fail the request. Returns `201` with `{ message, application }`. |
 | `POST` | `/api/jobs/:id/report` | Applicant or Employer | `{ reason }` | Report a suspicious job posting. `reason` is 5–500 characters. Duplicate open reports by the same user for the same job return `200` with an informational message; a new report returns `201`. |
 
 ---
@@ -180,7 +183,6 @@ Application object shape:
   "applicantId": "...",
   "employerId": "...",
   "status": "Applied",
-  "coverLetter": "",
   "appliedAt": "...",
   "updatedAt": "...",
   "timeline": [
@@ -193,13 +195,13 @@ Application object shape:
 
 `job` is included on both applicant and employer list/detail responses; `applicant` is included for employer responses.
 
-Allowed statuses: `Applied`, `Under Review`, `Interview Scheduled`, `Rejected`, `Hired`.
+Allowed statuses: `Applied`, `Under Review`, `Shortlisted`, `Interview Scheduled` (`Interview` is accepted as an input alias), `Rejected`, `Selected`, and legacy `Hired`. Existing records with `Hired` remain readable and editable; filtering by `Selected` groups `Selected` and legacy `Hired` records.
 
 | Method | Endpoint | Auth | Query / Body | Description |
 | --- | --- | --- | --- | --- |
-| `GET` | `/api/applications/me` | Applicant | `status`, `page`, `limit` | List own applications, newest first, with populated `job`. Returns `{ applications, pagination }`. |
-| `GET` | `/api/applications/employer` | Employer | `job`, `status`, `page`, `limit` | List applications for the employer's jobs, newest first, with populated `job` and `applicant`. `job` must be a valid job ID. Returns `{ applications, pagination }`. |
-| `PATCH` | `/api/applications/:id/status` | Employer (owner) | `{ status, note? }` | Update status. `note` max 500 characters and is appended to `timeline`. Changing status notifies the applicant. Returns `{ message, application }`. |
+| `GET` | `/api/applications/me` | Applicant | `status`, `page`, `limit` | List own applications, newest first, with populated `job`, current status, applied/updated timestamps, and full `timeline` history. Returns `{ applications, pagination }`. |
+| `GET` | `/api/applications/employer` | Employer | `job`, `status`, `page`, `limit` | List applications for the employer's jobs, newest first, with populated `job` and `applicant`. `job` must be a valid job ID. Results are scoped to the authenticated employer's own job postings. Returns `{ applications, pagination }`. |
+| `PATCH` | `/api/applications/:id/status` | Employer (owner) | `{ status, note? }` | Update status. `note` max 500 characters and is appended to `timeline`; only the employer who owns the job may update it. Changing status creates an applicant in-app notification and sends an application-status email; unchanged or concurrent duplicate updates do not add duplicate timeline entries or notifications. Returns `{ message, application }`. |
 
 ---
 
@@ -225,6 +227,8 @@ All notification endpoints require any authenticated user and only operate on th
 | `PATCH` | `/api/notifications/:id/read` | — | Mark one notification read. Returns `{ message, notification, unreadCount }`. |
 | `PATCH` | `/api/notifications/read-all` | — | Mark all caller's notifications read. Returns `{ message, modifiedCount, unreadCount: 0 }`. |
 
+Application confirmations and application status changes also send transactional emails to the applicant, and new applications send an email to the recruiter, subject to the configured email provider. Email failures are logged without exposing credentials or recipient addresses and do not block in-app notifications.
+
 Notification shape:
 
 ```json
@@ -246,8 +250,8 @@ Notification shape:
 
 | Method | Endpoint | Auth | Description |
 | --- | --- | --- | --- |
-| `GET` | `/api/dashboard/applicant` | Applicant | Returns `{ stats, recentApplications }`. `stats`: `totalApplications`, `byStatus`, `underReview`, `interviews`, `hired`, `rejected`, `savedJobs`, `openJobs`. `recentApplications` contains the 3 most recent applications with `job`. |
-| `GET` | `/api/dashboard/employer` | Employer | Returns `{ stats, recentApplications }`. `stats`: `totalJobs`, `openJobs`, `closedJobs`, `expiredJobs`, `totalApplications`, `interviews`, `hired`, `underReview`, `rejected`, `byStatus`. `recentApplications` contains the 4 most recent applications with `job` and `applicant`. |
+| `GET` | `/api/dashboard/applicant` | Applicant | Returns `{ stats, recentApplications }`. `stats`: `totalApplications`, `byStatus`, `underReview`, `shortlisted`, `interviews`, `hired`, `selected`, `rejected`, `savedJobs`, `openJobs`. `selected` includes `Selected` and legacy `Hired` records. `recentApplications` contains the 3 most recent applications with `job`. |
+| `GET` | `/api/dashboard/employer` | Employer | Returns `{ stats, recentApplications }`. `stats`: `totalJobs`, `openJobs`, `closedJobs`, `expiredJobs`, `totalApplications`, `interviews`, `shortlisted`, `hired`, `selected`, `underReview`, `rejected`, `byStatus`. `selected` includes `Selected` and legacy `Hired` records. `recentApplications` contains the 4 most recent applications with `job` and `applicant`. |
 
 ---
 

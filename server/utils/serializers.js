@@ -59,6 +59,7 @@ function serializeJob(job, extras = {}) {
     location: job.location || "",
     type: job.type || "",
     category: job.category || "",
+    experienceLevel: job.experienceLevel || "Not Specified",
     salary: job.salary || "",
     salaryMin: job.salaryMin ?? null,
     salaryMax: job.salaryMax ?? null,
@@ -101,7 +102,6 @@ function serializeApplication(application, { job, applicant } = {}) {
     applicantId: idOf(applicantDoc) || idOf(application.applicant),
     employerId: idOf(application.employer),
     status: application.status,
-    coverLetter: application.coverLetter || "",
     appliedAt: application.createdAt || application.appliedAt || null,
     updatedAt: application.updatedAt || null,
     timeline: Array.isArray(application.timeline)

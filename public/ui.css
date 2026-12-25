@@ -963,6 +963,7 @@ body.modal-open {
 
 .pipeline-card.pipeline-applied { border-left: 4px solid #3b82f6; }
 .pipeline-card.pipeline-under-review { border-left: 4px solid #f59e0b; }
+.pipeline-card.pipeline-shortlisted { border-left: 4px solid #8b5cf6; }
 .pipeline-card.pipeline-interview { border-left: 4px solid #22c55e; }
 .pipeline-card.pipeline-hired { border-left: 4px solid #059669; }
 .pipeline-card.pipeline-rejected { border-left: 4px solid #ef4444; }
@@ -1098,10 +1099,11 @@ body.modal-open {
   transition: width 0.3s ease;
 }
 
-.app-tracker.step-1 .app-tracker-fill { width: 25%; }
-.app-tracker.step-2 .app-tracker-fill { width: 55%; }
-.app-tracker.step-3 .app-tracker-fill { width: 80%; }
-.app-tracker.step-4 .app-tracker-fill { width: 100%; background: linear-gradient(90deg, #10b981, #34d399); }
+.app-tracker.step-1 .app-tracker-fill { width: 20%; }
+.app-tracker.step-2 .app-tracker-fill { width: 40%; }
+.app-tracker.step-3 .app-tracker-fill { width: 60%; }
+.app-tracker.step-4 .app-tracker-fill { width: 80%; }
+.app-tracker.step-5 .app-tracker-fill { width: 100%; background: linear-gradient(90deg, #10b981, #34d399); }
 .app-tracker.rejected .app-tracker-fill { width: 100%; background: linear-gradient(90deg, #ef4444, #f87171); }
 
 .app-tracker-labels {
@@ -1115,6 +1117,69 @@ body.modal-open {
   color: #6b7280;
   font-size: 11px;
 }
+
+.application-history {
+  min-width: 190px;
+  font-size: 12px;
+  color: #4b5563;
+}
+
+.application-history summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: #92400e;
+}
+
+.application-history summary:hover {
+  color: #b45309;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 10px 0 8px;
+  padding-left: 10px;
+  border-left: 2px solid #fde68a;
+}
+
+.history-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.history-item time,
+.history-updated {
+  color: #6b7280;
+  font-size: 11px;
+}
+
+.history-item p {
+  margin: 0;
+  color: #374151;
+  line-height: 1.45;
+}
+
+.history-status {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 3px 8px;
+  background: #f3f4f6;
+  color: #374151;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.history-status.applied { background: #dbeafe; color: #1d4ed8; }
+.history-status.under-review { background: #fef3c7; color: #92400e; }
+.history-status.shortlisted { background: #ede9fe; color: #5b21b6; }
+.history-status.interview-scheduled { background: #dcfce7; color: #166534; }
+.history-status.rejected { background: #fee2e2; color: #b91c1c; }
+.history-status.selected,
+.history-status.hired { background: #d1fae5; color: #047857; }
 
 /* ---------- Profile checklist & resume card ---------- */
 .profile-checklist {
@@ -2974,11 +3039,6 @@ body.modal-open {
 
 .modal-skill-chips {
   margin-top: 4px;
-}
-
-.cover-letter-block {
-  background: #fffbeb;
-  border: 1px solid #fde68a;
 }
 
 .modal-resume-card {
