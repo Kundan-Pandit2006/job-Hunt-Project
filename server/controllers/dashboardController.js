@@ -1,13 +1,12 @@
 const Application = require("../models/Application");
 const Job = require("../models/Job");
 const SavedJob = require("../models/SavedJob");
-const { APPLICATION_STATUSES } = require("../constants");
 const { serializeApplication } = require("../utils/serializers");
+const {
+  statusCountsFromAggregation,
+  totalStatusCount
+} = require("../utils/statusCounts");
 const { openJobClause } = require("./jobController");
-
-function emptyStatusCounts() {
-  return Object.fromEntries(APPLICATION_STATUSES.map((status) => [status, 0]));
-}
 
 async function getApplicantDashboard(req, res) {
   const applicantId = req.user._id;
@@ -26,12 +25,8 @@ async function getApplicantDashboard(req, res) {
       .lean()
   ]);
 
-  const byStatus = emptyStatusCounts();
-  for (const item of statusAgg) {
-    if (byStatus[item._id] !== undefined) byStatus[item._id] = item.count;
-  }
-
-  const totalApplications = Object.values(byStatus).reduce((sum, count) => sum + count, 0);
+  const byStatus = statusCountsFromAggregation(statusAgg);
+  const totalApplications = totalStatusCount(byStatus);
   const recentApplications = recentDocs
     .filter((item) => item.job && typeof item.job.title === "string")
     .map((item) => serializeApplication(item, { job: item.job }));
@@ -58,21 +53,51 @@ async function getEmployerDashboard(req, res) {
   const employerId = req.user._id;
   const now = new Date();
 
-  const [totalJobs, openJobs, closedJobs, expiredJobs, statusAgg, recentDocs] = await Promise.all([
-    Job.countDocuments({ employer: employerId }),
-    Job.countDocuments({
-      $and: [
-        { employer: employerId },
-        { status: "Open" },
-        { $or: [{ deadline: { $gt: now } }, { deadline: null }] }
-      ]
-    }),
-    Job.countDocuments({ employer: employerId, status: "Closed" }),
-    Job.countDocuments({
-      employer: employerId,
-      status: "Open",
-      deadline: { $lte: now }
-    }),
+  const [jobStatsAgg, statusAgg, recentDocs] = await Promise.all([
+    Job.aggregate([
+      { $match: { employer: employerId } },
+      {
+        $group: {
+          _id: null,
+          totalJobs: { $sum: 1 },
+          openJobs: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $eq: ["$status", "Open"] },
+                    {
+                      $or: [
+                        { $gt: ["$deadline", now] },
+                        { $eq: [{ $ifNull: ["$deadline", null] }, null] }
+                      ]
+                    }
+                  ]
+                },
+                1,
+                0
+              ]
+            }
+          },
+          closedJobs: { $sum: { $cond: [{ $eq: ["$status", "Closed"] }, 1, 0] } },
+          expiredJobs: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $eq: ["$status", "Open"] },
+                    { $ne: [{ $ifNull: ["$deadline", null] }, null] },
+                    { $lte: ["$deadline", now] }
+                  ]
+                },
+                1,
+                0
+              ]
+            }
+          }
+        }
+      }
+    ]),
     Application.aggregate([
       { $match: { employer: employerId } },
       { $group: { _id: "$status", count: { $sum: 1 } } }
@@ -85,12 +110,15 @@ async function getEmployerDashboard(req, res) {
       .lean()
   ]);
 
-  const byStatus = emptyStatusCounts();
-  for (const item of statusAgg) {
-    if (byStatus[item._id] !== undefined) byStatus[item._id] = item.count;
-  }
-
-  const totalApplications = Object.values(byStatus).reduce((sum, count) => sum + count, 0);
+  const jobStats = jobStatsAgg[0] || {
+    totalJobs: 0,
+    openJobs: 0,
+    closedJobs: 0,
+    expiredJobs: 0
+  };
+  const { totalJobs, openJobs, closedJobs, expiredJobs } = jobStats;
+  const byStatus = statusCountsFromAggregation(statusAgg);
+  const totalApplications = totalStatusCount(byStatus);
   const recentApplications = recentDocs
     .filter(
       (item) =>

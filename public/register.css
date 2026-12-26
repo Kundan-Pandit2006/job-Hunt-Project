@@ -80,25 +80,6 @@ input {
   padding-right: 46px;
 }
 
-.toggle-password {
-  position: absolute;
-  right: 14px;
-  top: 50%;
-  transform: translateY(-50%);
-  background: none;
-  border: none;
-  font-size: 18px;
-  cursor: pointer;
-  color: #bdbdbd;
-  z-index: 10;
-}
-
-.toggle-password:hover {
-  color: #fbbf24;
-}
-
-
-
 /* Error */
 .error-text {
   font-size: 13px;

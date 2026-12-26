@@ -194,10 +194,6 @@ const updateApplicationStatusValidators = [
 ];
 
 const jobIdParamValidators = [param("jobId").isMongoId().withMessage("Invalid job identifier."), validate];
-const applicationIdParamValidators = [
-  param("id").isMongoId().withMessage("Invalid application identifier."),
-  validate
-];
 const jobIdParamOnlyValidators = [
   param("id").isMongoId().withMessage("Invalid job identifier."),
   validate
@@ -209,6 +205,5 @@ module.exports = {
   applyValidators,
   updateApplicationStatusValidators,
   jobIdParamValidators,
-  applicationIdParamValidators,
   jobIdParamOnlyValidators
 };

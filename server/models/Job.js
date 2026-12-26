@@ -88,6 +88,7 @@ const jobSchema = new mongoose.Schema(
 
 jobSchema.index({ status: 1, deadline: 1, createdAt: -1 });
 jobSchema.index({ employer: 1, createdAt: -1 });
+jobSchema.index({ employer: 1, status: 1, deadline: 1 });
 jobSchema.index({ category: 1, status: 1 });
 jobSchema.index({ status: 1, flagged: 1, deadline: 1, createdAt: -1 });
 jobSchema.index({ status: 1, experienceLevel: 1, createdAt: -1 });

@@ -145,38 +145,40 @@ async function canEmployerViewApplicant(employerId, applicantId) {
   return Boolean(application);
 }
 
-async function getUserProfile(req, res) {
-  const target = await User.findById(req.params.id);
+async function findAccessibleApplicant(req, forbiddenMessage, notAppliedMessage) {
+  const target = await User.findById(req.params.id).lean();
   if (!target) throw ApiError.notFound("User not found.");
 
   const isSelf = String(target._id) === String(req.user._id);
   if (!isSelf) {
     if (req.user.role !== ROLES.EMPLOYER || target.role !== ROLES.APPLICANT) {
-      throw ApiError.forbidden("You do not have permission to view this profile.");
+      throw ApiError.forbidden(forbiddenMessage);
     }
     const allowed = await canEmployerViewApplicant(req.user._id, target._id);
     if (!allowed) {
-      throw ApiError.forbidden("You can only view profiles of applicants who applied to your jobs.");
+      throw ApiError.forbidden(notAppliedMessage);
     }
   }
+
+  return target;
+}
+
+async function getUserProfile(req, res) {
+  const target = await findAccessibleApplicant(
+    req,
+    "You do not have permission to view this profile.",
+    "You can only view profiles of applicants who applied to your jobs."
+  );
 
   res.json({ success: true, user: serializeUser(target) });
 }
 
 async function getResume(req, res) {
-  const target = await User.findById(req.params.id);
-  if (!target) throw ApiError.notFound("User not found.");
-
-  const isSelf = String(target._id) === String(req.user._id);
-  if (!isSelf) {
-    if (req.user.role !== ROLES.EMPLOYER || target.role !== ROLES.APPLICANT) {
-      throw ApiError.forbidden("You do not have permission to access this resume.");
-    }
-    const allowed = await canEmployerViewApplicant(req.user._id, target._id);
-    if (!allowed) {
-      throw ApiError.forbidden("You can only access resumes of applicants who applied to your jobs.");
-    }
-  }
+  const target = await findAccessibleApplicant(
+    req,
+    "You do not have permission to access this resume.",
+    "You can only access resumes of applicants who applied to your jobs."
+  );
 
   if (!resumeStorage.hasResume(target.resume)) {
     throw ApiError.notFound("This candidate has not uploaded a resume.");

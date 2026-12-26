@@ -1,20 +1,18 @@
 const Job = require("../models/Job");
 const Application = require("../models/Application");
 const SavedJob = require("../models/SavedJob");
-const Notification = require("../models/Notification");
 const ApiError = require("../utils/ApiError");
-const { getPagination, buildPagination, escapeRegex } = require("../utils/pagination");
-const { serializeJob, effectiveJobStatus } = require("../utils/serializers");
+const { getPagination, buildPagination } = require("../utils/pagination");
+const { toRegex, textQuery, buildClauses } = require("../utils/query");
+const { serializeJob } = require("../utils/serializers");
 const { parseSalary } = require("../utils/salary");
 const { parseSkills, matchJobToSkills } = require("../utils/skills");
 const { parseDeadline, defaultDeadline } = require("../utils/dates");
-const { ROLES, NOTIFICATION_TYPES } = require("../constants");
+const { ROLES } = require("../constants");
+const { deleteJobWithRelatedData } = require("../services/jobDeletion");
 
 const SORT_KEYS = ["newest", "oldest", "salary-high", "salary-low", "title-asc"];
-
-function toRegex(value) {
-  return { $regex: escapeRegex(value), $options: "i" };
-}
+const RECOMMENDATION_CANDIDATE_LIMIT = 1000;
 
 function openJobClause(now = new Date()) {
   return {
@@ -32,24 +30,22 @@ function buildPublicMatch(query) {
     { $or: [{ deadline: { $gt: now } }, { deadline: null }] }
   ];
 
-  const text = (value) => (typeof value === "string" ? value.trim() : "");
-
-  const title = text(query.title);
+  const title = textQuery(query.title);
   if (title) clauses.push({ title: toRegex(title) });
 
-  const company = text(query.company);
+  const company = textQuery(query.company);
   if (company) clauses.push({ companyName: toRegex(company) });
 
-  const location = text(query.location);
+  const location = textQuery(query.location);
   if (location) clauses.push({ location: toRegex(location) });
 
-  const type = text(query.type);
+  const type = textQuery(query.type);
   if (type) clauses.push({ type: toRegex(type) });
 
-  const category = text(query.category);
+  const category = textQuery(query.category);
   if (category) clauses.push({ category });
 
-  const experienceLevel = text(query.experienceLevel);
+  const experienceLevel = textQuery(query.experienceLevel);
   if (experienceLevel) clauses.push({ experienceLevel });
 
   const minSalary = Number.parseFloat(query.minSalary);
@@ -62,7 +58,7 @@ function buildPublicMatch(query) {
     clauses.push({ salaryMin: { $ne: null, $lte: maxSalary } });
   }
 
-  const q = text(query.q);
+  const q = textQuery(query.q);
   if (q) {
     const regex = toRegex(q);
     clauses.push({
@@ -72,7 +68,7 @@ function buildPublicMatch(query) {
     });
   }
 
-  return { $and: clauses };
+  return buildClauses(clauses);
 }
 
 function publicSortStages(sortKey) {
@@ -233,10 +229,6 @@ async function updateJob(req, res) {
     }
   }
 
-  if (body.category !== undefined) {
-    job.category = body.category;
-  }
-
   if (body.experienceLevel !== undefined) {
     job.experienceLevel = body.experienceLevel || "Not Specified";
   }
@@ -284,32 +276,7 @@ async function deleteJob(req, res) {
     throw ApiError.forbidden("You can only manage your own job postings.");
   }
 
-  const applications = await Application.find({ job: job._id }).select("applicant").lean();
-
-  await Promise.all([
-    Job.deleteOne({ _id: job._id }),
-    Application.deleteMany({ job: job._id }),
-    SavedJob.deleteMany({ job: job._id }),
-    Notification.deleteMany({ job: job._id })
-  ]);
-
-  const uniqueApplicants = [...new Set(applications.map((item) => String(item.applicant)))];
-  if (uniqueApplicants.length) {
-    try {
-      await Notification.insertMany(
-        uniqueApplicants.map((applicantId) => ({
-          recipient: applicantId,
-          type: NOTIFICATION_TYPES.JOB_REMOVED,
-          title: "Job posting removed",
-          message: `The job "${job.title}" at ${job.companyName} is no longer available.`,
-          job: null,
-          application: null
-        }))
-      );
-    } catch (error) {
-      console.error("[job delete notification]", error.message);
-    }
-  }
+  await deleteJobWithRelatedData(job);
 
   res.json({
     success: true,
@@ -341,7 +308,7 @@ async function getEmployerJobs(req, res) {
     });
   }
 
-  const match = clauses.length === 1 ? clauses[0] : { $and: clauses };
+  const match = buildClauses(clauses);
   const sort = req.query.sort === "oldest" ? { createdAt: 1, _id: 1 } : { createdAt: -1, _id: -1 };
 
   const [docs, total] = await Promise.all([
@@ -383,7 +350,11 @@ async function getRecommendedJobs(req, res) {
     });
   }
 
-  const jobs = await Job.find(openJobClause()).sort({ createdAt: -1 }).limit(1000).lean();
+  const jobs = await Job.find(openJobClause())
+    .select("title category requirements skills description createdAt")
+    .sort({ createdAt: -1 })
+    .limit(RECOMMENDATION_CANDIDATE_LIMIT)
+    .lean();
 
   const scored = jobs
     .map((job) => {
@@ -398,7 +369,14 @@ async function getRecommendedJobs(req, res) {
     );
 
   const total = scored.length;
-  const pageItems = scored.slice((page - 1) * limit, (page - 1) * limit + limit);
+  const pageSlice = scored.slice((page - 1) * limit, (page - 1) * limit + limit);
+  const pageDocs = pageSlice.length
+    ? await Job.find({ _id: { $in: pageSlice.map((item) => item.job._id) } }).lean()
+    : [];
+  const pageDocsById = new Map(pageDocs.map((doc) => [String(doc._id), doc]));
+  const pageItems = pageSlice
+    .map((item) => ({ ...item, job: pageDocsById.get(String(item.job._id)) }))
+    .filter((item) => item.job);
   const annotations = await annotateJobsForApplicant(
     req.user,
     pageItems.map((item) => item.job)
@@ -430,6 +408,5 @@ module.exports = {
   getEmployerJobs,
   getRecommendedJobs,
   // exported for dashboard controller
-  openJobClause,
-  effectiveJobStatus
+  openJobClause
 };

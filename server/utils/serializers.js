@@ -198,7 +198,6 @@ function serializeAuditLog(log, { actor } = {}) {
 }
 
 module.exports = {
-  idOf,
   serializeUser,
   serializeJob,
   serializeApplication,

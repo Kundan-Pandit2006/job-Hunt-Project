@@ -1,22 +1,6 @@
-const { body, param } = require("express-validator");
+const { body } = require("express-validator");
 const { validate } = require("../middleware/validate");
-
-const mongoIdParam = (name = "id") =>
-  param(name).isMongoId().withMessage("Invalid identifier.");
-
-const emailBody = () =>
-  body("email")
-    .exists({ checkFalsy: true })
-    .withMessage("Email is required.")
-    .bail()
-    .isString()
-    .withMessage("Email must be text.")
-    .bail()
-    .trim()
-    .isEmail()
-    .withMessage("Please provide a valid email address.")
-    .bail()
-    .toLowerCase();
+const { emailBody } = require("./common");
 
 const passwordBody = () =>
   body("password")
@@ -89,6 +73,5 @@ module.exports = {
   verifyEmailValidators,
   resendVerificationValidators,
   forgotPasswordValidators,
-  resetPasswordValidators,
-  mongoIdParam
+  resetPasswordValidators
 };

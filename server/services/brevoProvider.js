@@ -112,4 +112,4 @@ async function sendViaBrevo({ to, subject, text, html }) {
   return { provider: "brevo", id: (data && data.messageId) || null };
 }
 
-module.exports = { parseEmailFrom, sanitizeForLog, sendViaBrevo };
+module.exports = { parseEmailFrom, sendViaBrevo };

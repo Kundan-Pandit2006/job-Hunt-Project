@@ -1,12 +1,7 @@
 const { config } = require("../config/env");
 const { sendEmail } = require("./emailService");
 const { buildVerificationEmail, buildPasswordResetEmail } = require("./emailTemplates");
-
-function buildFrontendUrl(page, token) {
-  const url = new URL(page, `${config.appBaseUrl}/`);
-  url.searchParams.set("token", token);
-  return url.toString();
-}
+const { buildFrontendUrl } = require("../utils/frontendUrl");
 
 async function sendVerificationEmail(user, token) {
   const verifyUrl = buildFrontendUrl("verify-email.html", token);
@@ -42,4 +37,4 @@ async function sendPasswordResetEmail(user, token) {
   }
 }
 
-module.exports = { buildFrontendUrl, sendVerificationEmail, sendPasswordResetEmail };
+module.exports = { sendVerificationEmail, sendPasswordResetEmail };

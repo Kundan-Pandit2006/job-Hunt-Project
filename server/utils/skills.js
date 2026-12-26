@@ -98,4 +98,4 @@ function matchJobToSkills(userSkills, job) {
   return { matchedSkills, score };
 }
 
-module.exports = { parseSkills, normalizeText, matchJobToSkills };
+module.exports = { parseSkills, matchJobToSkills };

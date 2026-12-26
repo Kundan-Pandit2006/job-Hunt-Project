@@ -1,10 +1,11 @@
+const path = require("path");
 const multer = require("multer");
 const { config } = require("../config/env");
 const { RESUME_EXTENSIONS, RESUME_MIME_TYPES } = require("../constants");
 const ApiError = require("../utils/ApiError");
 
 function fileFilter(req, file, callback) {
-  const ext = require("path").extname(file.originalname || "").toLowerCase();
+  const ext = path.extname(file.originalname || "").toLowerCase();
   const mime = (file.mimetype || "").toLowerCase();
 
   if (!RESUME_EXTENSIONS.includes(ext)) {

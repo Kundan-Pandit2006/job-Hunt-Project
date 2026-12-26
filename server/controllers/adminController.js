@@ -7,8 +7,14 @@ const NewsletterSubscriber = require("../models/NewsletterSubscriber");
 const Report = require("../models/Report");
 const AuditLog = require("../models/AuditLog");
 const ApiError = require("../utils/ApiError");
-const { getPagination, buildPagination, escapeRegex } = require("../utils/pagination");
+const { getPagination, buildPagination } = require("../utils/pagination");
+const { toRegex, textQuery, buildClauses } = require("../utils/query");
+const {
+  statusCountsFromAggregation,
+  totalStatusCount
+} = require("../utils/statusCounts");
 const resumeStorage = require("../services/resumeStorage");
+const { deleteJobWithRelatedData } = require("../services/jobDeletion");
 const {
   serializeUser,
   serializeJob,
@@ -16,21 +22,38 @@ const {
   serializeReport,
   serializeAuditLog
 } = require("../utils/serializers");
-const { APPLICATION_STATUSES, REPORT_STATUSES, ROLE_VALUES } = require("../constants");
+const {
+  ROLES,
+  APPLICATION_STATUSES,
+  REPORT_STATUSES,
+  ROLE_VALUES,
+  NOTIFICATION_TYPES
+} = require("../constants");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-function toRegex(value) {
-  return { $regex: escapeRegex(value), $options: "i" };
+function serializeAdminJob(job, extras = {}) {
+  const { includeFlaggedReason = false, ...serializeOptions } = extras;
+  const serialized = serializeJob(job, serializeOptions);
+  if (includeFlaggedReason) serialized.flaggedReason = job.flaggedReason || "";
+  serialized.employer =
+    job.employer && job.employer.email
+      ? {
+          id: String(job.employer._id),
+          name: job.employer.name || "",
+          email: job.employer.email || "",
+          companyName: job.employer.companyName || ""
+        }
+      : null;
+  return serialized;
 }
 
-function textQuery(value) {
-  return typeof value === "string" ? value.trim() : "";
-}
-
-function buildClauses(clauses) {
-  if (!clauses.length) return {};
-  return clauses.length === 1 ? clauses[0] : { $and: clauses };
+function serializeReportWithRelations(report) {
+  return serializeReport(report, {
+    reporter: report.reporter,
+    job: report.job,
+    resolvedBy: report.resolvedBy
+  });
 }
 
 function startOfUtcDay(date) {
@@ -73,52 +96,112 @@ async function getOverview(req, res) {
   const chartStart = startOfUtcDay(new Date(now.getTime() - 6 * DAY_MS));
 
   const [
-    totalUsers,
-    applicantCount,
-    employerCount,
-    adminCount,
-    blockedUsers,
-    newUsersWeek,
-    totalJobs,
-    openJobs,
-    closedJobs,
-    expiredJobs,
-    flaggedJobs,
-    featuredJobs,
-    applicationStatusAgg,
-    newsletterSubscribers,
+    usersResult,
+    jobsResult,
+    applicationsResult,
+    totalNewsletterSubscribers,
     openReports,
-    jobsByCategoryAgg,
-    signupsAgg,
-    applicationsAgg,
     recentUsers,
     recentJobs,
     recentApplicationDocs
   ] = await Promise.all([
-    User.countDocuments({}),
-    User.countDocuments({ role: "applicant" }),
-    User.countDocuments({ role: "employer" }),
-    User.countDocuments({ role: "admin" }),
-    User.countDocuments({ blocked: true }),
-    User.countDocuments({ createdAt: { $gte: weekAgo } }),
-    Job.countDocuments({}),
-    Job.countDocuments({ status: "Open", deadline: { $gt: now }, flagged: { $ne: true } }),
-    Job.countDocuments({ status: "Closed" }),
-    Job.countDocuments({ status: "Open", deadline: { $lte: now } }),
-    Job.countDocuments({ flagged: true }),
-    Job.countDocuments({ featured: true }),
-    Application.aggregate([{ $group: { _id: "$status", count: { $sum: 1 } } }]),
-    NewsletterSubscriber.countDocuments({}),
-    Report.countDocuments({ status: "Open" }),
-    Job.aggregate([{ $group: { _id: "$category", count: { $sum: 1 } } }, { $sort: { count: -1, _id: 1 } }]),
     User.aggregate([
-      { $match: { createdAt: { $gte: chartStart } } },
-      { $group: { _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt" } }, count: { $sum: 1 } } }
+      {
+        $facet: {
+          stats: [
+            {
+              $group: {
+                _id: null,
+                totalUsers: { $sum: 1 },
+                applicants: { $sum: { $cond: [{ $eq: ["$role", ROLES.APPLICANT] }, 1, 0] } },
+                employers: { $sum: { $cond: [{ $eq: ["$role", ROLES.EMPLOYER] }, 1, 0] } },
+                admins: { $sum: { $cond: [{ $eq: ["$role", ROLES.ADMIN] }, 1, 0] } },
+                blockedUsers: { $sum: { $cond: [{ $eq: ["$blocked", true] }, 1, 0] } },
+                newUsersWeek: { $sum: { $cond: [{ $gte: ["$createdAt", weekAgo] }, 1, 0] } }
+              }
+            }
+          ],
+          signups: [
+            { $match: { createdAt: { $gte: chartStart } } },
+            {
+              $group: {
+                _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt" } },
+                count: { $sum: 1 }
+              }
+            }
+          ]
+        }
+      }
+    ]),
+    Job.aggregate([
+      {
+        $facet: {
+          stats: [
+            {
+              $group: {
+                _id: null,
+                totalJobs: { $sum: 1 },
+                openJobs: {
+                  $sum: {
+                    $cond: [
+                      {
+                        $and: [
+                          { $eq: ["$status", "Open"] },
+                          { $gt: ["$deadline", now] },
+                          { $ne: ["$flagged", true] }
+                        ]
+                      },
+                      1,
+                      0
+                    ]
+                  }
+                },
+                closedJobs: { $sum: { $cond: [{ $eq: ["$status", "Closed"] }, 1, 0] } },
+                expiredJobs: {
+                  $sum: {
+                    $cond: [
+                      {
+                        $and: [
+                          { $eq: ["$status", "Open"] },
+                          { $ne: [{ $ifNull: ["$deadline", null] }, null] },
+                          { $lte: ["$deadline", now] }
+                        ]
+                      },
+                      1,
+                      0
+                    ]
+                  }
+                },
+                flaggedJobs: { $sum: { $cond: [{ $eq: ["$flagged", true] }, 1, 0] } },
+                featuredJobs: { $sum: { $cond: [{ $eq: ["$featured", true] }, 1, 0] } }
+              }
+            }
+          ],
+          byCategory: [
+            { $group: { _id: "$category", count: { $sum: 1 } } },
+            { $sort: { count: -1, _id: 1 } }
+          ]
+        }
+      }
     ]),
     Application.aggregate([
-      { $match: { createdAt: { $gte: chartStart } } },
-      { $group: { _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt" } }, count: { $sum: 1 } } }
+      {
+        $facet: {
+          byStatus: [{ $group: { _id: "$status", count: { $sum: 1 } } }],
+          chart: [
+            { $match: { createdAt: { $gte: chartStart } } },
+            {
+              $group: {
+                _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt" } },
+                count: { $sum: 1 }
+              }
+            }
+          ]
+        }
+      }
     ]),
+    NewsletterSubscriber.countDocuments({}),
+    Report.countDocuments({ status: "Open" }),
     User.find({}).sort({ createdAt: -1, _id: -1 }).limit(4).lean(),
     Job.find({}).sort({ createdAt: -1, _id: -1 }).limit(4).populate("employer", "name email companyName").lean(),
     Application.find({})
@@ -129,11 +212,29 @@ async function getOverview(req, res) {
       .lean()
   ]);
 
-  const byStatus = Object.fromEntries(APPLICATION_STATUSES.map((status) => [status, 0]));
-  for (const item of applicationStatusAgg) {
-    if (byStatus[item._id] !== undefined) byStatus[item._id] = item.count;
-  }
-  const totalApplications = Object.values(byStatus).reduce((sum, count) => sum + count, 0);
+  const userStats = usersResult[0]?.stats?.[0] || {};
+  const totalUsers = userStats.totalUsers || 0;
+  const applicantCount = userStats.applicants || 0;
+  const employerCount = userStats.employers || 0;
+  const adminCount = userStats.admins || 0;
+  const blockedUsers = userStats.blockedUsers || 0;
+  const newUsersWeek = userStats.newUsersWeek || 0;
+  const signupsAgg = usersResult[0]?.signups || [];
+
+  const jobStats = jobsResult[0]?.stats?.[0] || {};
+  const totalJobs = jobStats.totalJobs || 0;
+  const openJobs = jobStats.openJobs || 0;
+  const closedJobs = jobStats.closedJobs || 0;
+  const expiredJobs = jobStats.expiredJobs || 0;
+  const flaggedJobs = jobStats.flaggedJobs || 0;
+  const featuredJobs = jobStats.featuredJobs || 0;
+  const jobsByCategoryAgg = jobsResult[0]?.byCategory || [];
+
+  const applicationStatusAgg = applicationsResult[0]?.byStatus || [];
+  const applicationsAgg = applicationsResult[0]?.chart || [];
+
+  const byStatus = statusCountsFromAggregation(applicationStatusAgg);
+  const totalApplications = totalStatusCount(byStatus);
 
   const signups = lastSevenDays(now);
   const signupMap = new Map(signups.map((day) => [day.key, day]));
@@ -180,7 +281,7 @@ async function getOverview(req, res) {
       underReview: byStatus["Under Review"],
       rejected: byStatus.Rejected,
       byStatus,
-      newsletterSubscribers,
+      newsletterSubscribers: totalNewsletterSubscribers,
       openReports
     },
     charts: {
@@ -197,18 +298,7 @@ async function getOverview(req, res) {
     },
     recentActivity: {
       users: recentUsers.map(serializeUser),
-      jobs: recentJobs.map((job) => {
-        const serialized = serializeJob(job);
-        serialized.employer = job.employer && job.employer.email
-          ? {
-              id: String(job.employer._id),
-              name: job.employer.name || "",
-              email: job.employer.email || "",
-              companyName: job.employer.companyName || ""
-            }
-          : null;
-        return serialized;
-      }),
+      jobs: recentJobs.map((job) => serializeAdminJob(job)),
       applications: recentApplications
     }
   });
@@ -360,7 +450,7 @@ async function deleteUser(req, res) {
       await Notification.insertMany(
         uniqueJobApplicants.map((applicantId) => ({
           recipient: applicantId,
-          type: "job_removed",
+          type: NOTIFICATION_TYPES.JOB_REMOVED,
           title: "Job posting removed",
           message: "A job you applied to is no longer available.",
           job: null,
@@ -453,19 +543,12 @@ async function listJobs(req, res) {
     for (const item of aggregated) counts.set(String(item._id), item.count);
   }
 
-  const jobs = docs.map((doc) => {
-    const serialized = serializeJob(doc, { applicantsCount: counts.get(String(doc._id)) || 0 });
-    serialized.flaggedReason = doc.flaggedReason || "";
-    serialized.employer = doc.employer && doc.employer.email
-      ? {
-          id: String(doc.employer._id),
-          name: doc.employer.name || "",
-          email: doc.employer.email || "",
-          companyName: doc.employer.companyName || ""
-        }
-      : null;
-    return serialized;
-  });
+  const jobs = docs.map((doc) =>
+    serializeAdminJob(doc, {
+      applicantsCount: counts.get(String(doc._id)) || 0,
+      includeFlaggedReason: true
+    })
+  );
 
   res.json({
     success: true,
@@ -513,33 +596,10 @@ async function deleteJob(req, res) {
   const job = await Job.findById(req.params.id);
   if (!job) throw ApiError.notFound("Job not found.");
 
-  const applications = await Application.find({ job: job._id }).select("applicant").lean();
-
-  await Promise.all([
-    Job.deleteOne({ _id: job._id }),
-    Application.deleteMany({ job: job._id }),
-    SavedJob.deleteMany({ job: job._id }),
-    Notification.deleteMany({ job: job._id }),
-    Report.deleteMany({ job: job._id })
-  ]);
-
-  const uniqueApplicants = [...new Set(applications.map((item) => String(item.applicant)))];
-  if (uniqueApplicants.length) {
-    try {
-      await Notification.insertMany(
-        uniqueApplicants.map((applicantId) => ({
-          recipient: applicantId,
-          type: "job_removed",
-          title: "Job posting removed",
-          message: `The job "${job.title}" at ${job.companyName} is no longer available.`,
-          job: null,
-          application: null
-        }))
-      );
-    } catch (error) {
-      console.error("[admin job delete notification]", error.message);
-    }
-  }
+  await deleteJobWithRelatedData(job, {
+    removeReports: true,
+    logPrefix: "admin job delete notification"
+  });
 
   await logAudit(req, "job.deleted", "job", job._id, `Deleted job "${job.title}"`);
 
@@ -638,13 +698,7 @@ async function listReports(req, res) {
     Report.countDocuments(match)
   ]);
 
-  const reports = docs.map((doc) =>
-    serializeReport(doc, {
-      reporter: doc.reporter,
-      job: doc.job,
-      resolvedBy: doc.resolvedBy
-    })
-  );
+  const reports = docs.map((doc) => serializeReportWithRelations(doc));
 
   res.json({
     success: true,
@@ -654,37 +708,38 @@ async function listReports(req, res) {
 }
 
 async function updateReport(req, res) {
-  const report = await Report.findById(req.params.id);
-  if (!report) throw ApiError.notFound("Report not found.");
-
-  report.status = req.body.status;
-  report.resolutionNote = typeof req.body.note === "string" ? req.body.note.trim() : "";
-  report.resolvedBy = req.user._id;
-  report.resolvedAt = new Date();
-  await report.save();
-
-  const populated = await Report.findById(report._id)
+  const resolutionNote = typeof req.body.note === "string" ? req.body.note.trim() : "";
+  const populated = await Report.findByIdAndUpdate(
+    req.params.id,
+    {
+      $set: {
+        status: req.body.status,
+        resolutionNote,
+        resolvedBy: req.user._id,
+        resolvedAt: new Date()
+      }
+    },
+    { returnDocument: "after", runValidators: true }
+  )
     .populate("reporter", "name email role")
     .populate("job")
     .populate("resolvedBy", "name email")
     .lean();
 
+  if (!populated) throw ApiError.notFound("Report not found.");
+
   await logAudit(
     req,
-    report.status === "Resolved" ? "report.resolved" : "report.dismissed",
+    populated.status === "Resolved" ? "report.resolved" : "report.dismissed",
     "report",
-    report._id,
-    `${report.status} report${populated && populated.job ? ` for "${populated.job.title}"` : ""}`
+    populated._id,
+    `${populated.status} report${populated.job ? ` for "${populated.job.title}"` : ""}`
   );
 
   res.json({
     success: true,
-    message: `Report marked as ${report.status.toLowerCase()}.`,
-    report: serializeReport(populated, {
-      reporter: populated.reporter,
-      job: populated.job,
-      resolvedBy: populated.resolvedBy
-    })
+    message: `Report marked as ${populated.status.toLowerCase()}.`,
+    report: serializeReportWithRelations(populated)
   });
 }
 

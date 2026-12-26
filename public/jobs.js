@@ -30,15 +30,6 @@
 
   const state = readUrlState();
 
-  function hasActiveFilters() {
-    return Object.entries(state.filters).some(([key, value]) => {
-      const text = String(value ?? "").trim();
-      if (!text) return false;
-      if (key === "sort" && text === "newest") return false;
-      return true;
-    });
-  }
-
   function syncUrl() {
     const params = new URLSearchParams();
     Object.entries(state.filters).forEach(([key, value]) => {
@@ -67,9 +58,9 @@
       jobsSummary.textContent = "";
       return;
     }
-    const from = (pagination.page - 1) * pagination.limit + 1;
-    const to = from + count - 1;
-    jobsSummary.textContent = `Showing ${from}\u2013${to} of ${pagination.total} open job${pagination.total === 1 ? "" : "s"}`;
+    jobsSummary.textContent = `${JobPortalUI.rangeText(pagination, count)} open job${
+      pagination.total === 1 ? "" : "s"
+    }`;
   }
 
   async function loadJobs() {
@@ -97,7 +88,7 @@
 
       if (!jobs.length) {
         jobsList.innerHTML = `<div class="empty-state card-span">${
-          hasActiveFilters()
+          JobPortalUI.hasActiveJobFilters(state.filters)
             ? "No open jobs match your search. Try changing or clearing the filters."
             : "No open jobs yet. Check back soon."
         }</div>`;
@@ -121,46 +112,12 @@
   }
 
   function setupFilters() {
-    jobsFilters.innerHTML = JobPortalUI.jobFilterBarMarkup("jobsFilter");
-    JobPortalUI.fillJobFilters("jobsFilter", state.filters);
-
-    const applyBtn = jobsFilters.querySelector('[data-filter-role="apply"]');
-    const resetBtn = jobsFilters.querySelector('[data-filter-role="reset"]');
-
-    const applyFilters = () => {
-      state.filters = JobPortalUI.readJobFilters("jobsFilter");
-      state.page = 1;
-      loadJobs();
-    };
-
-    applyBtn.addEventListener("click", applyFilters);
-    resetBtn.addEventListener("click", () => {
-      state.filters = { sort: "newest" };
-      state.page = 1;
-      JobPortalUI.fillJobFilters("jobsFilter", state.filters);
-      loadJobs();
-    });
-
-    jobsFilterChips.addEventListener("click", (event) => {
-      const chip = event.target.closest("button[data-filter-key]");
-      if (!chip) return;
-      const key = chip.dataset.filterKey;
-      state.filters =
-        key === "all"
-          ? { sort: "newest" }
-          : { ...state.filters, [key]: key === "sort" ? "newest" : "" };
-      state.page = 1;
-      JobPortalUI.fillJobFilters("jobsFilter", state.filters);
-      loadJobs();
-    });
-
-    jobsFilters.querySelectorAll("input").forEach((input) => {
-      input.addEventListener("keydown", (event) => {
-        if (event.key === "Enter") {
-          event.preventDefault();
-          applyFilters();
-        }
-      });
+    JobPortalUI.initJobFilters({
+      container: jobsFilters,
+      chipsContainer: jobsFilterChips,
+      prefix: "jobsFilter",
+      state,
+      onChange: loadJobs
     });
   }
 
@@ -222,13 +179,7 @@
     }
 
     if (action === "report-job") {
-      const card = button.closest(".job-card");
-      const title = card && card.querySelector("h3") ? card.querySelector("h3").textContent : "this job";
-      JobPortalUI.openReportModal({
-        jobId: button.dataset.jobId,
-        jobTitle: title,
-        onSubmit: (reason) => JobPortalAPI.reportJob(button.dataset.jobId, { reason })
-      });
+      JobPortalUI.openJobReportDialog(button);
     }
   });
 

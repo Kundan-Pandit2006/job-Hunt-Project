@@ -1,14 +1,10 @@
-const { config } = require("../config/env");
 const { sendEmail } = require("./emailService");
 const {
   buildApplicationConfirmationEmail,
   buildNewApplicationEmail,
   buildApplicationStatusEmail
 } = require("./emailTemplates");
-
-function buildFrontendUrl(page) {
-  return new URL(page, `${config.appBaseUrl}/`).toString();
-}
+const { buildFrontendUrl } = require("../utils/frontendUrl");
 
 async function sendSafely({ to, template, label }) {
   if (!to) return false;

@@ -41,8 +41,6 @@ const APPLICATION_STATUSES = Object.freeze([
   "Hired"
 ]);
 
-const LEGACY_APPLICATION_STATUSES = Object.freeze(["Hired"]);
-
 const APPLICATION_STATUS_ALIASES = Object.freeze({
   Interview: "Interview Scheduled"
 });
@@ -80,7 +78,6 @@ module.exports = {
   JOB_STATUSES,
   JOB_EXPERIENCE_LEVELS,
   APPLICATION_STATUSES,
-  LEGACY_APPLICATION_STATUSES,
   APPLICATION_STATUS_ALIASES,
   APPLICATION_STATUS_INPUTS,
   normalizeApplicationStatus,

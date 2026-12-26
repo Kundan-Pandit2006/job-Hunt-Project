@@ -12,12 +12,8 @@
   /* ---------------- Element references ---------------- */
 
   const profileBtn = document.getElementById("profileBtn");
-  const profileMenu = document.getElementById("profileMenu");
   const menuName = document.getElementById("menuName");
   const menuRole = document.getElementById("menuRole");
-  const logoutBtn = document.getElementById("logoutBtn");
-  const sidebarLinks = document.querySelectorAll(".sidebar a, .nav-links a[href^='#']");
-  const sections = document.querySelectorAll(".section");
 
   const adminOverviewStats = document.getElementById("adminOverviewStats");
   const adminSignupsChart = document.getElementById("adminSignupsChart");
@@ -102,20 +98,6 @@
     audit: () => loadAuditLogs(auditState.page)
   };
 
-  function activateSection(sectionId) {
-    const target = Array.from(sections).some((section) => section.id === sectionId)
-      ? sectionId
-      : "overview";
-
-    sections.forEach((section) => {
-      section.classList.toggle("active", section.id === target);
-    });
-
-    sidebarLinks.forEach((link) => {
-      link.classList.toggle("active", link.getAttribute("href") === `#${target}`);
-    });
-  }
-
   function loadSection(sectionId) {
     if (sectionId === "overview") {
       loadOverview();
@@ -124,49 +106,11 @@
     }
   }
 
-  function openSection(sectionId) {
-    activateSection(sectionId);
-    const target = Array.from(sections).some((section) => section.id === sectionId) ? sectionId : "overview";
-    loadSection(target);
-  }
-
-  sidebarLinks.forEach((link) => {
-    link.addEventListener("click", (event) => {
-      const href = link.getAttribute("href");
-      if (!href || !href.startsWith("#")) return;
-      event.preventDefault();
-      openSection(href.slice(1));
-      profileMenu.classList.remove("open");
-    });
-  });
-
-  window.addEventListener("hashchange", () => {
-    openSection(window.location.hash.slice(1));
-  });
-
-  profileBtn.addEventListener("click", () => {
-    profileMenu.classList.toggle("open");
-  });
-
-  document.addEventListener("click", (event) => {
-    if (!profileBtn.contains(event.target) && !profileMenu.contains(event.target)) {
-      profileMenu.classList.remove("open");
-    }
-  });
-
-  logoutBtn.addEventListener("click", async () => {
-    logoutBtn.disabled = true;
-    await JobPortalAPI.logout();
-    window.location.href = "login.html";
+  const { activateSection, sections } = JobPortalUI.initDashboardShell({
+    onNavigate: (sectionId) => loadSection(sectionId)
   });
 
   /* ---------------- Formatting helpers ---------------- */
-
-  function rangeText(pagination, count) {
-    const from = (pagination.page - 1) * pagination.limit + 1;
-    const to = from + count - 1;
-    return `Showing ${from}\u2013${to} of ${pagination.total}`;
-  }
 
   function barLevel(value, max) {
     if (!value || !max || value <= 0) return 0;
@@ -386,7 +330,7 @@
         return;
       }
 
-      adminUsersSummary.textContent = `${rangeText(pagination, users.length)} user${pagination.total === 1 ? "" : "s"}`;
+      adminUsersSummary.textContent = `${JobPortalUI.rangeText(pagination, users.length)} user${pagination.total === 1 ? "" : "s"}`;
       adminUsersTable.innerHTML = users
         .map((user) => {
           const isSelf = currentUser && String(currentUser.id) === String(user.id);
@@ -507,7 +451,7 @@
         return;
       }
 
-      adminJobsSummary.textContent = `${rangeText(pagination, jobs.length)} job${pagination.total === 1 ? "" : "s"}`;
+      adminJobsSummary.textContent = `${JobPortalUI.rangeText(pagination, jobs.length)} job${pagination.total === 1 ? "" : "s"}`;
       adminJobsTable.innerHTML = jobs
         .map((job) => {
           const employer = job.employer || {};
@@ -625,7 +569,7 @@
         return;
       }
 
-      adminApplicationsSummary.textContent = `${rangeText(pagination, applications.length)} application${
+      adminApplicationsSummary.textContent = `${JobPortalUI.rangeText(pagination, applications.length)} application${
         pagination.total === 1 ? "" : "s"
       }`;
       adminApplicationsTable.innerHTML = applications
@@ -691,7 +635,7 @@
         return;
       }
 
-      adminReportsSummary.textContent = `${rangeText(pagination, reports.length)} report${
+      adminReportsSummary.textContent = `${JobPortalUI.rangeText(pagination, reports.length)} report${
         pagination.total === 1 ? "" : "s"
       }`;
       adminReportsList.innerHTML = reports
@@ -826,7 +770,7 @@
         return;
       }
 
-      adminNewsletterSummary.textContent = `${rangeText(pagination, subscribers.length)} subscriber${
+      adminNewsletterSummary.textContent = `${JobPortalUI.rangeText(pagination, subscribers.length)} subscriber${
         pagination.total === 1 ? "" : "s"
       }`;
       adminNewsletterTable.innerHTML = subscribers
@@ -878,7 +822,7 @@
         return;
       }
 
-      adminAuditSummary.textContent = `${rangeText(pagination, logs.length)} audit entr${
+      adminAuditSummary.textContent = `${JobPortalUI.rangeText(pagination, logs.length)} audit entr${
         pagination.total === 1 ? "y" : "ies"
       }`;
       adminAuditTable.innerHTML = logs
@@ -910,113 +854,125 @@
 
   /* ---------------- Filter bindings ---------------- */
 
-  adminUsersApplyBtn.addEventListener("click", () => {
-    usersState.q = adminUserSearch.value.trim();
-    usersState.role = adminUserRole.value;
-    usersState.status = adminUserStatus.value;
-    usersState.sort = adminUserSort.value;
-    usersState.page = 1;
-    loadUsers(1);
-  });
-  adminUsersResetBtn.addEventListener("click", () => {
-    adminUserSearch.value = "";
-    adminUserRole.value = "";
-    adminUserStatus.value = "";
-    adminUserSort.value = "newest";
-    Object.assign(usersState, { page: 1, q: "", role: "", status: "", sort: "newest" });
-    loadUsers(1);
-  });
-  adminUserSearch.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      adminUsersApplyBtn.click();
+  function bindFilterControls({ applyButton, resetButton, enterInputs = [], onApply, onReset }) {
+    applyButton.addEventListener("click", onApply);
+    resetButton.addEventListener("click", onReset);
+    enterInputs.forEach((input) => {
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          applyButton.click();
+        }
+      });
+    });
+  }
+
+  bindFilterControls({
+    applyButton: adminUsersApplyBtn,
+    resetButton: adminUsersResetBtn,
+    enterInputs: [adminUserSearch],
+    onApply: () => {
+      usersState.q = adminUserSearch.value.trim();
+      usersState.role = adminUserRole.value;
+      usersState.status = adminUserStatus.value;
+      usersState.sort = adminUserSort.value;
+      usersState.page = 1;
+      loadUsers(1);
+    },
+    onReset: () => {
+      adminUserSearch.value = "";
+      adminUserRole.value = "";
+      adminUserStatus.value = "";
+      adminUserSort.value = "newest";
+      Object.assign(usersState, { page: 1, q: "", role: "", status: "", sort: "newest" });
+      loadUsers(1);
     }
   });
 
-  adminJobsApplyBtn.addEventListener("click", () => {
-    jobsState.q = adminJobSearch.value.trim();
-    jobsState.status = adminJobStatus.value;
-    jobsState.sort = adminJobSort.value;
-    jobsState.page = 1;
-    loadJobs(1);
-  });
-  adminJobsResetBtn.addEventListener("click", () => {
-    adminJobSearch.value = "";
-    adminJobStatus.value = "all";
-    adminJobSort.value = "newest";
-    Object.assign(jobsState, { page: 1, q: "", status: "all", sort: "newest" });
-    loadJobs(1);
-  });
-  adminJobSearch.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      adminJobsApplyBtn.click();
+  bindFilterControls({
+    applyButton: adminJobsApplyBtn,
+    resetButton: adminJobsResetBtn,
+    enterInputs: [adminJobSearch],
+    onApply: () => {
+      jobsState.q = adminJobSearch.value.trim();
+      jobsState.status = adminJobStatus.value;
+      jobsState.sort = adminJobSort.value;
+      jobsState.page = 1;
+      loadJobs(1);
+    },
+    onReset: () => {
+      adminJobSearch.value = "";
+      adminJobStatus.value = "all";
+      adminJobSort.value = "newest";
+      Object.assign(jobsState, { page: 1, q: "", status: "all", sort: "newest" });
+      loadJobs(1);
     }
   });
 
-  adminApplicationsApplyBtn.addEventListener("click", () => {
-    applicationsState.q = adminApplicationSearch.value.trim();
-    applicationsState.status = adminApplicationStatus.value;
-    applicationsState.page = 1;
-    loadApplications(1);
-  });
-  adminApplicationsResetBtn.addEventListener("click", () => {
-    adminApplicationSearch.value = "";
-    adminApplicationStatus.value = "";
-    Object.assign(applicationsState, { page: 1, q: "", status: "" });
-    loadApplications(1);
-  });
-  adminApplicationSearch.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      adminApplicationsApplyBtn.click();
+  bindFilterControls({
+    applyButton: adminApplicationsApplyBtn,
+    resetButton: adminApplicationsResetBtn,
+    enterInputs: [adminApplicationSearch],
+    onApply: () => {
+      applicationsState.q = adminApplicationSearch.value.trim();
+      applicationsState.status = adminApplicationStatus.value;
+      applicationsState.page = 1;
+      loadApplications(1);
+    },
+    onReset: () => {
+      adminApplicationSearch.value = "";
+      adminApplicationStatus.value = "";
+      Object.assign(applicationsState, { page: 1, q: "", status: "" });
+      loadApplications(1);
     }
   });
 
-  adminReportsApplyBtn.addEventListener("click", () => {
-    reportsState.status = adminReportStatus.value;
-    reportsState.page = 1;
-    loadReports(1);
-  });
-  adminReportsResetBtn.addEventListener("click", () => {
-    adminReportStatus.value = "";
-    Object.assign(reportsState, { page: 1, status: "" });
-    loadReports(1);
-  });
-
-  adminNewsletterApplyBtn.addEventListener("click", () => {
-    newsletterState.q = adminNewsletterSearch.value.trim();
-    newsletterState.page = 1;
-    loadNewsletter(1);
-  });
-  adminNewsletterResetBtn.addEventListener("click", () => {
-    adminNewsletterSearch.value = "";
-    Object.assign(newsletterState, { page: 1, q: "" });
-    loadNewsletter(1);
-  });
-  adminNewsletterSearch.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      adminNewsletterApplyBtn.click();
+  bindFilterControls({
+    applyButton: adminReportsApplyBtn,
+    resetButton: adminReportsResetBtn,
+    onApply: () => {
+      reportsState.status = adminReportStatus.value;
+      reportsState.page = 1;
+      loadReports(1);
+    },
+    onReset: () => {
+      adminReportStatus.value = "";
+      Object.assign(reportsState, { page: 1, status: "" });
+      loadReports(1);
     }
   });
 
-  adminAuditApplyBtn.addEventListener("click", () => {
-    auditState.action = adminAuditAction.value;
-    auditState.q = adminAuditSearch.value.trim();
-    auditState.page = 1;
-    loadAuditLogs(1);
+  bindFilterControls({
+    applyButton: adminNewsletterApplyBtn,
+    resetButton: adminNewsletterResetBtn,
+    enterInputs: [adminNewsletterSearch],
+    onApply: () => {
+      newsletterState.q = adminNewsletterSearch.value.trim();
+      newsletterState.page = 1;
+      loadNewsletter(1);
+    },
+    onReset: () => {
+      adminNewsletterSearch.value = "";
+      Object.assign(newsletterState, { page: 1, q: "" });
+      loadNewsletter(1);
+    }
   });
-  adminAuditResetBtn.addEventListener("click", () => {
-    adminAuditAction.value = "";
-    adminAuditSearch.value = "";
-    Object.assign(auditState, { page: 1, action: "", q: "" });
-    loadAuditLogs(1);
-  });
-  adminAuditSearch.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      adminAuditApplyBtn.click();
+
+  bindFilterControls({
+    applyButton: adminAuditApplyBtn,
+    resetButton: adminAuditResetBtn,
+    enterInputs: [adminAuditSearch],
+    onApply: () => {
+      auditState.action = adminAuditAction.value;
+      auditState.q = adminAuditSearch.value.trim();
+      auditState.page = 1;
+      loadAuditLogs(1);
+    },
+    onReset: () => {
+      adminAuditAction.value = "";
+      adminAuditSearch.value = "";
+      Object.assign(auditState, { page: 1, action: "", q: "" });
+      loadAuditLogs(1);
     }
   });
 
@@ -1029,29 +985,10 @@
   }
 
   async function init() {
-    let user = null;
-    try {
-      user = await JobPortalAPI.fetchCurrentUser();
-    } catch (error) {
-      const cached = JobPortalAPI.getCurrentUser();
-      if (cached) {
-        user = cached;
-        toast("Unable to reach the server. Some sections may not load.", "error");
-      } else {
-        toast(error.message || "Unable to verify your session.", "error");
-        return;
-      }
-    }
-
-    if (!user) {
-      window.location.replace(JobPortalAPI.loginUrlForCurrentPage());
-      return;
-    }
-
-    if (user.role !== "admin") {
-      window.location.replace(JobPortalStore.getDashboardPath(user));
-      return;
-    }
+    const user = await JobPortalUI.requireDashboardUser("admin", (account) =>
+      JobPortalStore.getDashboardPath(account)
+    );
+    if (!user) return;
 
     currentUser = user;
     renderProfile(currentUser);

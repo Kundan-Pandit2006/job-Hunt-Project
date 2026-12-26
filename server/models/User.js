@@ -71,6 +71,9 @@ const userSchema = new mongoose.Schema(
 
 userSchema.index({ role: 1, createdAt: -1 });
 userSchema.index({ role: 1, blocked: 1 });
+userSchema.index({ emailVerificationTokenHash: 1 });
+userSchema.index({ passwordResetTokenHash: 1 });
+userSchema.index({ createdAt: -1 });
 
 userSchema.pre("save", async function hashPassword() {
   if (!this.isModified("password")) return;

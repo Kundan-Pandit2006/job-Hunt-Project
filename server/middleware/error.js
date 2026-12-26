@@ -2,7 +2,7 @@ const mongoose = require("mongoose");
 const multer = require("multer");
 const { config } = require("../config/env");
 
-function notFoundHandler(req, res, next) {
+function notFoundHandler(req, res) {
   res.status(404).json({ success: false, message: "Route not found." });
 }
 
@@ -58,6 +58,9 @@ function errorHandler(err, req, res, next) {
   } else if (err && err.name === "TokenExpiredError") {
     statusCode = 401;
     message = "Your session has expired. Please log in again.";
+  } else if (err && Number.isInteger(err.status) && err.status >= 400 && err.status < 500) {
+    statusCode = err.status;
+    message = statusCode === 413 ? "Request payload is too large." : "Invalid request.";
   }
 
   if (statusCode >= 500) {

@@ -3,6 +3,8 @@ const { config } = require("../config/env");
 const User = require("../models/User");
 const ApiError = require("../utils/ApiError");
 
+const OPTIONAL_AUTH_FIELDS = "role emailVerified blocked";
+
 function extractBearerToken(req) {
   const header = req.headers.authorization || "";
   if (!header.startsWith("Bearer ")) return null;
@@ -10,7 +12,7 @@ function extractBearerToken(req) {
   return token || null;
 }
 
-async function userFromToken(token) {
+async function userFromToken(token, fields) {
   if (!token) return null;
 
   let decoded;
@@ -22,7 +24,9 @@ async function userFromToken(token) {
 
   if (!decoded || typeof decoded !== "object" || !decoded.sub) return null;
 
-  const user = await User.findById(decoded.sub).select("+tokenVersion");
+  const user = await User.findById(decoded.sub).select(
+    fields ? `${fields} +tokenVersion` : "+tokenVersion"
+  );
   if (!user) return null;
 
   // Tokens issued before the user's last logout carry an older token version.
@@ -71,7 +75,7 @@ async function optionalAuth(req, res, next) {
   try {
     const token = extractBearerToken(req);
     if (token) {
-      const user = await userFromToken(token);
+      const user = await userFromToken(token, OPTIONAL_AUTH_FIELDS);
       if (user && !user.blocked && user.emailVerified !== false) req.user = user;
     }
   } catch (error) {

@@ -32,6 +32,17 @@ async function notifySafely(payload) {
   }
 }
 
+function unchangedStatusResponse(populated) {
+  return {
+    success: true,
+    message: "Application status is unchanged.",
+    application: serializeApplication(populated, {
+      job: populated.job,
+      applicant: populated.applicant
+    })
+  };
+}
+
 async function applyToJob(req, res) {
   const job = await Job.findById(req.params.id);
   if (!job) throw ApiError.notFound("Job not found.");
@@ -175,14 +186,7 @@ async function updateApplicationStatus(req, res) {
     const populated = await Application.findById(application._id)
       .populate("job")
       .populate("applicant");
-    return res.json({
-      success: true,
-      message: "Application status is unchanged.",
-      application: serializeApplication(populated, {
-        job: populated.job,
-        applicant: populated.applicant
-      })
-    });
+    return res.json(unchangedStatusResponse(populated));
   }
 
   const updated = await Application.findOneAndUpdate(
@@ -192,7 +196,9 @@ async function updateApplicationStatus(req, res) {
       $push: { timeline: { status: nextStatus, changedAt: new Date(), note } }
     },
     { returnDocument: "after", runValidators: true }
-  );
+  )
+    .populate("job")
+    .populate("applicant");
 
   if (!updated) {
     const current = await Application.findById(application._id)
@@ -200,21 +206,13 @@ async function updateApplicationStatus(req, res) {
       .populate("applicant");
     if (!current) throw ApiError.notFound("Application not found.");
     if (current.status === nextStatus) {
-      return res.json({
-        success: true,
-        message: "Application status is unchanged.",
-        application: serializeApplication(current, {
-          job: current.job,
-          applicant: current.applicant
-        })
-      });
+      return res.json(unchangedStatusResponse(current));
     }
     throw ApiError.conflict("Application status changed concurrently. Please refresh and try again.");
   }
 
-  const populated = await Application.findById(updated._id).populate("job").populate("applicant");
-  const job = populated.job && typeof populated.job.title === "string" ? populated.job : null;
-  const applicant = populated.applicant && populated.applicant.email ? populated.applicant : null;
+  const job = updated.job && typeof updated.job.title === "string" ? updated.job : null;
+  const applicant = updated.applicant && updated.applicant.email ? updated.applicant : null;
 
   await Promise.allSettled([
     notifySafely({
@@ -233,9 +231,9 @@ async function updateApplicationStatus(req, res) {
   return res.json({
     success: true,
     message: "Application status updated successfully.",
-    application: serializeApplication(populated, {
-      job: populated.job,
-      applicant: populated.applicant
+    application: serializeApplication(updated, {
+      job: updated.job,
+      applicant: updated.applicant
     })
   });
 }

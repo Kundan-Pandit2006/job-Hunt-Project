@@ -1,6 +1,5 @@
 const { body, param } = require("express-validator");
 const { validate } = require("../middleware/validate");
-const { REPORT_STATUSES } = require("../constants");
 
 const adminUserIdValidators = [
   param("id").isMongoId().withMessage("Invalid user identifier."),
@@ -9,16 +8,6 @@ const adminUserIdValidators = [
 
 const adminJobIdValidators = [
   param("id").isMongoId().withMessage("Invalid job identifier."),
-  validate
-];
-
-const adminApplicationIdValidators = [
-  param("id").isMongoId().withMessage("Invalid application identifier."),
-  validate
-];
-
-const adminReportIdValidators = [
-  param("id").isMongoId().withMessage("Invalid report identifier."),
   validate
 ];
 
@@ -89,11 +78,8 @@ const reportUpdateValidators = [
 module.exports = {
   adminUserIdValidators,
   adminJobIdValidators,
-  adminApplicationIdValidators,
-  adminReportIdValidators,
   blockUserValidators,
   moderateJobValidators,
   reportCreateValidators,
-  reportUpdateValidators,
-  REPORT_STATUSES
+  reportUpdateValidators
 };

@@ -374,10 +374,6 @@ const JobPortalAPI = (() => {
     return request(`/jobs${buildQuery(params)}`);
   }
 
-  function getJob(jobId) {
-    return request(`/jobs/${encodeURIComponent(jobId)}`);
-  }
-
   function getRecommendedJobs(params) {
     return request(`/jobs/recommended${buildQuery(params)}`);
   }
@@ -533,7 +529,6 @@ const JobPortalAPI = (() => {
     updateStoredUser,
     clearSession,
     loginUrlForCurrentPage,
-    buildQuery,
     register,
     verifyEmail,
     resendVerification,
@@ -546,10 +541,8 @@ const JobPortalAPI = (() => {
     uploadResume,
     deleteResume,
     getApplicantProfile,
-    fetchResumeBlob,
     openResume,
     listJobs,
-    getJob,
     getRecommendedJobs,
     getEmployerJobs,
     createJob,
@@ -586,10 +579,6 @@ const JobPortalAPI = (() => {
 
 /* Backwards compatible helpers used for navigation/session checks. */
 const JobPortalStore = {
-  getCurrentUser: JobPortalAPI.getCurrentUser,
-  updateStoredUser: JobPortalAPI.updateStoredUser,
-  clearSession: JobPortalAPI.clearSession,
-  logoutUser: JobPortalAPI.logout,
   getDashboardPath(user) {
     if (!user) return "login.html";
     if (user.role === "admin") return "admin-dashboard.html";
@@ -598,6 +587,14 @@ const JobPortalStore = {
 };
 
 const JobPortalUI = (() => {
+  const PROFILE_ICONS = Object.freeze({
+    mail: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 6l-10 7L2 6"/></svg>',
+    phone:
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92z"/></svg>',
+    pin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>',
+    link: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>'
+  });
+
   function escapeHtml(value) {
     return String(value ?? "").replace(/[&<>"']/g, (character) => {
       switch (character) {
@@ -651,8 +648,8 @@ const JobPortalUI = (() => {
       .join("");
   }
 
-  function statusClass(status) {
-    return `status ${String(status || "").toLowerCase().replace(/\s+/g, "-")}`;
+  function statusClass(status, prefix = "status") {
+    return `${prefix} ${String(status || "").toLowerCase().replace(/\s+/g, "-")}`;
   }
 
   let toastContainer = null;
@@ -771,6 +768,59 @@ const JobPortalUI = (() => {
     setValue("MinSalary", values.minSalary);
     setValue("MaxSalary", values.maxSalary);
     setValue("Sort", values.sort || "newest");
+  }
+
+  function hasActiveJobFilters(filters = {}) {
+    return Object.entries(filters).some(([key, value]) => {
+      const text = String(value ?? "").trim();
+      if (!text) return false;
+      if (key === "sort" && text === "newest") return false;
+      return true;
+    });
+  }
+
+  function initJobFilters({ container, chipsContainer, prefix, state, onChange }) {
+    container.innerHTML = jobFilterBarMarkup(prefix);
+    fillJobFilters(prefix, state.filters);
+
+    const applyBtn = container.querySelector('[data-filter-role="apply"]');
+    const resetBtn = container.querySelector('[data-filter-role="reset"]');
+
+    const applyFilters = () => {
+      state.filters = readJobFilters(prefix);
+      state.page = 1;
+      onChange();
+    };
+
+    applyBtn.addEventListener("click", applyFilters);
+    resetBtn.addEventListener("click", () => {
+      state.filters = { sort: "newest" };
+      state.page = 1;
+      fillJobFilters(prefix, state.filters);
+      onChange();
+    });
+
+    chipsContainer.addEventListener("click", (event) => {
+      const chip = event.target.closest("button[data-filter-key]");
+      if (!chip) return;
+      const key = chip.dataset.filterKey;
+      state.filters =
+        key === "all"
+          ? { sort: "newest" }
+          : { ...state.filters, [key]: key === "sort" ? "newest" : "" };
+      state.page = 1;
+      fillJobFilters(prefix, state.filters);
+      onChange();
+    });
+
+    container.querySelectorAll("input").forEach((input) => {
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          applyFilters();
+        }
+      });
+    });
   }
 
   function renderJobCard(job, options = {}) {
@@ -1061,6 +1111,16 @@ const JobPortalUI = (() => {
     return { close };
   }
 
+  function openJobReportDialog(button) {
+    const card = button.closest(".job-card");
+    const title = card && card.querySelector("h3") ? card.querySelector("h3").textContent : "this job";
+    openReportModal({
+      jobId: button.dataset.jobId,
+      jobTitle: title,
+      onSubmit: (reason) => JobPortalAPI.reportJob(button.dataset.jobId, { reason })
+    });
+  }
+
   function renderPagination(container, pagination, onPage) {
     if (!container) return;
     if (!pagination || !pagination.totalPages || pagination.totalPages <= 1) {
@@ -1080,6 +1140,12 @@ const JobPortalUI = (() => {
         onPage(Number(button.dataset.page));
       });
     });
+  }
+
+  function rangeText(pagination, count) {
+    const from = (pagination.page - 1) * pagination.limit + 1;
+    const to = from + count - 1;
+    return `Showing ${from}\u2013${to} of ${pagination.total}`;
   }
 
   function notificationGroupLabel(value) {
@@ -1244,7 +1310,94 @@ const JobPortalUI = (() => {
     };
   }
 
+  function initDashboardShell({ onNavigate } = {}) {
+    const profileBtn = document.getElementById("profileBtn");
+    const profileMenu = document.getElementById("profileMenu");
+    const logoutBtn = document.getElementById("logoutBtn");
+    const sidebarLinks = document.querySelectorAll(".sidebar a, .nav-links a[href^='#']");
+    const sections = document.querySelectorAll(".section");
+
+    function activateSection(sectionId) {
+      const target = Array.from(sections).some((section) => section.id === sectionId)
+        ? sectionId
+        : "overview";
+
+      sections.forEach((section) => {
+        section.classList.toggle("active", section.id === target);
+      });
+
+      sidebarLinks.forEach((link) => {
+        link.classList.toggle("active", link.getAttribute("href") === `#${target}`);
+      });
+
+      return target;
+    }
+
+    sidebarLinks.forEach((link) => {
+      link.addEventListener("click", (event) => {
+        const href = link.getAttribute("href");
+        if (!href || !href.startsWith("#")) return;
+        event.preventDefault();
+        const target = activateSection(href.slice(1));
+        if (onNavigate) onNavigate(target);
+        profileMenu.classList.remove("open");
+      });
+    });
+
+    window.addEventListener("hashchange", () => {
+      const target = activateSection(window.location.hash.slice(1) || "overview");
+      if (onNavigate) onNavigate(target);
+    });
+
+    profileBtn.addEventListener("click", () => {
+      profileMenu.classList.toggle("open");
+    });
+
+    document.addEventListener("click", (event) => {
+      if (!profileBtn.contains(event.target) && !profileMenu.contains(event.target)) {
+        profileMenu.classList.remove("open");
+      }
+    });
+
+    logoutBtn.addEventListener("click", async () => {
+      logoutBtn.disabled = true;
+      await JobPortalAPI.logout();
+      window.location.href = "login.html";
+    });
+
+    return { activateSection, sections };
+  }
+
+  async function requireDashboardUser(requiredRole, getRedirectPath) {
+    let user = null;
+    try {
+      user = await JobPortalAPI.fetchCurrentUser();
+    } catch (error) {
+      const cached = JobPortalAPI.getCurrentUser();
+      if (cached) {
+        user = cached;
+        toast("Unable to reach the server. Some sections may not load.", "error");
+      } else {
+        toast(error.message || "Unable to verify your session.", "error");
+        return null;
+      }
+    }
+
+    if (!user) {
+      window.location.replace(JobPortalAPI.loginUrlForCurrentPage());
+      return null;
+    }
+
+    if (user.role !== requiredRole) {
+      window.location.replace(getRedirectPath(user));
+      return null;
+    }
+
+    return user;
+  }
+
   return {
+    PROFILE_ICONS,
     escapeHtml,
     formatDate,
     formatDateTime,
@@ -1255,13 +1408,18 @@ const JobPortalUI = (() => {
     jobFilterBarMarkup,
     readJobFilters,
     fillJobFilters,
+    hasActiveJobFilters,
+    initJobFilters,
     renderJobCard,
     skeletonCards,
     renderFilterChips,
     openReportModal,
+    openJobReportDialog,
     renderPagination,
-    renderNotificationList,
-    createNotificationsPanel
+    rangeText,
+    createNotificationsPanel,
+    initDashboardShell,
+    requireDashboardUser
   };
 })();
 

@@ -5,7 +5,6 @@ const { ROLES } = require("../constants");
 const {
   adminUserIdValidators,
   adminJobIdValidators,
-  adminReportIdValidators,
   blockUserValidators,
   moderateJobValidators,
   reportUpdateValidators

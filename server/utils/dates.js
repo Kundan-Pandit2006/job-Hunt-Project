@@ -35,4 +35,4 @@ function isValidDeadlineString(value) {
   return parseDeadline(value) !== null;
 }
 
-module.exports = { parseDeadline, defaultDeadline, isValidDeadlineString, DEFAULT_DEADLINE_DAYS };
+module.exports = { parseDeadline, defaultDeadline, isValidDeadlineString };

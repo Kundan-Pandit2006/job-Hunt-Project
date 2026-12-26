@@ -219,8 +219,6 @@ function buildApplicationStatusEmail({
 }
 
 module.exports = {
-  escapeHtml,
-  renderEmailHtml,
   buildVerificationEmail,
   buildPasswordResetEmail,
   buildApplicationConfirmationEmail,

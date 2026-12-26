@@ -231,16 +231,6 @@ button:disabled {
   margin-top: 18px;
 }
 
-.list-row {
-  align-items: center;
-  background: #f9fafb;
-  border-radius: 14px;
-  display: flex;
-  justify-content: space-between;
-  padding: 14px 16px;
-}
-
-.list-row p,
 .job-card p,
 .detail-block p {
   color: #4b5563;
@@ -413,7 +403,6 @@ th {
 
   .job-topline,
   .job-actions,
-  .list-row,
   .section-header {
     align-items: flex-start;
     flex-direction: column;
